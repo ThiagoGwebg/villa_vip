@@ -104,7 +104,7 @@ catalogo-villa-vip/
 ├── server.js             App Express (local dev + export para serverless)
 ├── vercel.json           Rewrites, headers de cache, função serverless
 ├── config/
-│   └── supabase.js       Client Supabase (service_role)
+│   └── supabase.js       Client do banco (service_role) + client de login
 ├── controllers/          authController, orderController, userDataController
 ├── middlewares/          authMiddleware, adminMiddleware
 ├── routes/               auth, orders, userData

@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { createAuthClient } = require('../config/supabase');
 const { isAdminEmail } = require('../services/adminService');
 
 const register = async (req, res) => {
@@ -6,7 +7,7 @@ const register = async (req, res) => {
 
   try {
     // Usando o Auth Nativo do Supabase (que dispara o e-mail de confirmação)
-    const { data, error } = await supabase.auth.signUp({
+    const { data, error } = await createAuthClient().auth.signUp({
       email,
       password: senha,
       options: {
@@ -32,7 +33,7 @@ const login = async (req, res) => {
   const { email, senha } = req.body;
 
   try {
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await createAuthClient().auth.signInWithPassword({
       email,
       password: senha,
     });
