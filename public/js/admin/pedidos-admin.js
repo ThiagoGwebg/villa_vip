@@ -85,8 +85,8 @@ async function load() {
 
 function updateStamp() {
   $('stamp').textContent = state.total
-    ? `${state.total} pedido(s) nos últimos 30 dias`
-    : 'Nenhum pedido nos últimos 30 dias';
+    ? `${state.total} pedido(s)`
+    : 'Nenhum pedido';
 }
 
 /* ---------- Render tabela --------------------------------------------- */
