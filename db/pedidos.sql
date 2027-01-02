@@ -3,10 +3,8 @@
 --  Rode este script uma vez no SQL Editor do Supabase.
 --
 --  Os pedidos são gravados pelo backend quando o usuário finaliza pelo
---  WhatsApp (estando logado). Histórico expira em 30 dias para não
---  sobrecarregar o banco — limpeza feita por:
---    1) pg_cron (preferencial, abaixo) e
---    2) faxina preguiçosa no orderService.js (fallback, roda no app).
+--  WhatsApp (estando logado). O histórico não expira: nada apaga pedidos
+--  automaticamente. Banco criado antes disso precisa da migration 003.
 -- ============================================================================
 
 create table if not exists public.pedidos (
@@ -52,11 +50,6 @@ create policy "pedidos: dono cria"
   on public.pedidos for insert
   with check (auth.uid() = user_id);
 
-drop policy if exists "pedidos: dono apaga" on public.pedidos;
-create policy "pedidos: dono apaga"
-  on public.pedidos for delete
-  using (auth.uid() = user_id);
-
 -- Admin enxerga TODOS os pedidos e pode atualizar status. A flag vem de
 -- profiles.admin (que tem RLS própria para não vazar quem é admin).
 drop policy if exists "pedidos: admin lê tudo" on public.pedidos;
@@ -78,17 +71,3 @@ create policy "pedidos: admin atualiza"
     exists (select 1 from public.profiles p
              where p.id = auth.uid() and p.admin = true)
   );
-
--- ----------------------------------------------------------------------------
---  Expiração automática: apaga pedidos com mais de 30 dias.
---  Requer a extensão pg_cron (Database > Extensions no painel do Supabase).
---  Se pg_cron não estiver disponível, o fallback no orderService.js cobre.
--- ----------------------------------------------------------------------------
-create extension if not exists pg_cron;
-
-select cron.schedule(
-  'purge-pedidos-30d',
-  '0 4 * * *',                                       -- todo dia às 04:00 UTC
-  $$ delete from public.pedidos
-       where created_at < now() - interval '30 days' $$
-);

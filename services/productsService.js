@@ -120,6 +120,17 @@ async function getById(id) {
   return data ? DB_TO_API(data) : null;
 }
 
+/** Busca vários produtos de uma vez pelos IDs exatos (IDs inexistentes são omitidos). */
+async function getByIds(ids) {
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .in('id', ids);
+
+  if (error) throw error;
+  return (data || []).map(DB_TO_API);
+}
+
 async function exists(id) {
   const { data, error } = await supabase
     .from('products')
@@ -170,4 +181,4 @@ async function remove(id) {
   return data ? DB_TO_API(data) : null;
 }
 
-module.exports = { listAll, listPaginated, getById, exists, create, update, remove };
+module.exports = { listAll, listPaginated, getById, getByIds, exists, create, update, remove };

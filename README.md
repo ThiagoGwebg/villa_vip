@@ -34,7 +34,7 @@ dinâmico do WhatsApp com a mensagem pronta** — o "gancho de conversão" do pr
 1. Crie o projeto em [supabase.com](https://supabase.com).
 2. **SQL Editor** → cole e execute, na ordem:
    - `db/products.sql`  (tabela de produtos + bucket Storage + função `set_updated_at`)
-   - `db/pedidos.sql`   (tabela de pedidos do "Meus Pedidos")
+   - `db/pedidos.sql`   (tabela de pedidos do "Meus Pedidos"; banco já existente: rode também `db/migrations/003_manter_historico_pedidos.sql`, senão os pedidos continuam sendo apagados após 30 dias)
    - `db/profiles.sql`  (espelho de `auth.users` + flag admin + trigger `handle_new_user`)
    - `db/user_data.sql` (carrinho + wishlist persistidos por usuário)
    - `db/stores.sql`    (lojas físicas, estoque, vendas presenciais + bucket `store-images`)

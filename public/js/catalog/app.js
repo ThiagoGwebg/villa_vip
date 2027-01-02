@@ -196,6 +196,7 @@ async function init() {
 
   // Se a pessoa tentou favoritar/sacolar sem login, aplica a ação agora que voltou logada
   applyPendingAction();
+  refreshCart();
 
   // Deep link: ?p=ID abre o modal direto (compartilhamento + recarregar página)
   maybeOpenFromUrl();
@@ -637,10 +638,11 @@ async function authFetch(url, opts = {}) {
 async function recordOrder(itens) {
   if (!state.user || !getToken() || !itens.length) return;
   try {
-    await authFetch(API.orders, {
+    const res = await authFetch(API.orders, {
       method: "POST",
       body: JSON.stringify({ itens }),
     });
+    if (res && !res.ok) console.error("Pedido não registrado:", res.status);
   } catch (err) {
     // Não bloqueia a conversão no WhatsApp se o registro falhar.
     console.error("Falha ao registrar pedido:", err);
@@ -1261,6 +1263,32 @@ function saveCart() {
   localStorage.setItem("vv_cart", JSON.stringify(state.cart));
   updateCartBadge();
   syncToServer();
+}
+/**
+ * Alinha a sacola salva ao catálogo atual. O servidor grava o pedido com o
+ * preço do catálogo, então a mensagem do WhatsApp precisa usar o mesmo valor.
+ */
+function refreshCart() {
+  if (!state.cart.length || !state.allProducts.length) return;
+  const byId = new Map(state.allProducts.map((p) => [p.id, p]));
+  const kept = state.cart.filter((i) => byId.has(i.id));
+  const removed = state.cart.length - kept.length;
+  let repriced = false;
+  for (const i of kept) {
+    const { preco } = byId.get(i.id);
+    if (i.preco !== preco) {
+      i.preco = preco;
+      repriced = true;
+    }
+  }
+  if (!removed && !repriced) return;
+  state.cart = kept;
+  saveCart();
+  flash(
+    removed
+      ? "Tiramos da sacola itens que saíram do catálogo"
+      : "Atualizamos os preços da sua sacola"
+  );
 }
 function updateCartBadge() {
   const n = state.cart.reduce((s, i) => s + i.qty, 0);

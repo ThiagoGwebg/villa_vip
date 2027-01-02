@@ -1,6 +1,9 @@
 const { createOrder, listOrders } = require('../services/orderService');
+const products = require('../services/productsService');
 
-/** GET /api/orders — histórico de pedidos do usuário logado (30 dias). */
+const MAX_QTY = 999;
+
+/** GET /api/orders — histórico de pedidos do usuário logado. */
 const list = async (req, res) => {
   try {
     const pedidos = await listOrders(req.token, req.user.id);
@@ -19,24 +22,40 @@ const create = async (req, res) => {
     return res.status(400).json({ message: 'Pedido sem itens.' });
   }
 
-  // Total sempre recalculado no servidor (não confia no valor do cliente).
-  const total = itens.reduce(
-    (s, i) => s + Number(i.preco || 0) * Number(i.qty || 0),
-    0
-  );
-
-  // Snapshot enxuto: só o que a aba "Meus Pedidos" precisa renderizar.
-  const limpos = itens.map((i) => ({
-    id: i.id,
-    nome: i.nome,
-    marca: i.marca,
-    categoria: i.categoria ?? null,
-    size: i.size ?? null,
-    preco: Number(i.preco || 0),
-    qty: Number(i.qty || 0),
-  }));
+  const valido = (i) =>
+    i && typeof i.id === 'string' && i.id &&
+    Number.isInteger(i.qty) && i.qty >= 1 && i.qty <= MAX_QTY;
+  if (!itens.every(valido)) {
+    return res.status(400).json({ message: 'Pedido com item ou quantidade inválida.' });
+  }
 
   try {
+    // Do navegador só valem id, tamanho e quantidade. Preço e dados do
+    // produto vêm sempre do catálogo.
+    const ids = [...new Set(itens.map((i) => i.id))];
+    const catalogo = new Map((await products.getByIds(ids)).map((p) => [p.id, p]));
+
+    if (ids.some((id) => !catalogo.has(id))) {
+      return res.status(400).json({
+        message: 'Um ou mais produtos do pedido não estão mais no catálogo.',
+      });
+    }
+
+    // Snapshot enxuto: só o que a aba "Meus Pedidos" precisa renderizar.
+    const limpos = itens.map((i) => {
+      const p = catalogo.get(i.id);
+      return {
+        id: p.id,
+        nome: p.nome,
+        marca: p.marca,
+        categoria: p.categoria ?? null,
+        size: i.size == null ? null : String(i.size),
+        preco: p.preco,
+        qty: i.qty,
+      };
+    });
+    const total = limpos.reduce((s, i) => s + i.preco * i.qty, 0);
+
     const pedido = await createOrder(
       req.token,
       req.user,
@@ -46,7 +65,7 @@ const create = async (req, res) => {
     res.status(201).json({ pedido });
   } catch (err) {
     console.error('Order create error:', err);
-    res.status(500).json({ message: err.message || 'Erro ao salvar pedido' });
+    res.status(500).json({ message: 'Não foi possível salvar o pedido' });
   }
 };
 

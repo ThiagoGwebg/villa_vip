@@ -4,8 +4,6 @@ require('dotenv').config();
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_KEY;
 
-const RETENTION_DAYS = 30;
-
 /**
  * Client Supabase com escopo do próprio usuário (Authorization: Bearer token).
  *
@@ -18,28 +16,6 @@ function userClient(token) {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-}
-
-/** Data-limite ISO: pedidos anteriores a isto são considerados expirados. */
-function cutoffISO() {
-  return new Date(Date.now() - RETENTION_DAYS * 86400_000).toISOString();
-}
-
-/**
- * Faxina preguiçosa: remove os pedidos do próprio usuário com mais de 30 dias.
- * Roda a cada listagem como rede de segurança caso o pg_cron não esteja ativo.
- * Best-effort — uma falha aqui nunca derruba a listagem.
- */
-async function purgeExpired(db, userId) {
-  try {
-    await db
-      .from('pedidos')
-      .delete()
-      .eq('user_id', userId)
-      .lt('created_at', cutoffISO());
-  } catch (err) {
-    console.error('[orders] Falha na faxina de pedidos expirados:', err);
-  }
 }
 
 /** Grava um pedido finalizado (snapshot dos itens + total). */
@@ -66,16 +42,14 @@ async function createOrder(token, user, itens, total) {
   return data;
 }
 
-/** Lista os pedidos do usuário dos últimos 30 dias (mais recentes primeiro). */
+/** Lista todos os pedidos do usuário (mais recentes primeiro). */
 async function listOrders(token, userId) {
   const db = userClient(token);
-  await purgeExpired(db, userId);
 
   const { data, error } = await db
     .from('pedidos')
     .select('id, itens, total, status, created_at')
     .eq('user_id', userId)
-    .gte('created_at', cutoffISO())
     .order('created_at', { ascending: false });
 
   if (error) {
@@ -85,4 +59,4 @@ async function listOrders(token, userId) {
   return data || [];
 }
 
-module.exports = { createOrder, listOrders, RETENTION_DAYS };
+module.exports = { createOrder, listOrders };

@@ -2,6 +2,30 @@ const supabase = require('../config/supabase');
 
 const ORDER_STATUSES = ['enviado', 'em_andamento', 'concluido', 'cancelado'];
 
+/**
+ * Monta o filtro `or` da busca por nome, e-mail ou ID.
+ *
+ * `id` é uuid e o Postgres não aceita ILIKE nesse tipo (erro 42883). Como o
+ * painel mostra só os 8 primeiros caracteres, a busca por ID é por prefixo,
+ * feita como intervalo: "a1b2" → de a1b20000-… até a1b2ffff-….
+ */
+function buildSearchFilter(q) {
+  const text = String(q).trim();
+  // Escapa os curingas do LIKE e depois o valor entre aspas do PostgREST:
+  // sem as aspas, vírgula ou parêntese na busca quebraria o filtro.
+  const like = `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+  const quoted = `"${like.replace(/[\\"]/g, '\\$&')}"`;
+  const filters = [`user_email.ilike.${quoted}`, `user_nome.ilike.${quoted}`];
+
+  const hex = text.replace(/^#/, '').replace(/-/g, '').toLowerCase();
+  if (/^[0-9a-f]{4,32}$/.test(hex)) {
+    const toUuid = (fill) => hex.padEnd(32, fill)
+      .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+    filters.push(`and(id.gte.${toUuid('0')},id.lte.${toUuid('f')})`);
+  }
+  return filters.join(',');
+}
+
 /** Lista pedidos para o admin com filtros e paginação. */
 async function listOrders({ status, q, from, to, limit = 20, offset = 0 } = {}) {
   let query = supabase
@@ -15,10 +39,7 @@ async function listOrders({ status, q, from, to, limit = 20, offset = 0 } = {}) 
     query = query.eq('status', status);
   }
   if (q && q.trim()) {
-    const term = `%${q.trim()}%`;
-    query = query.or(
-      `user_email.ilike.${term},user_nome.ilike.${term},id.ilike.${term}`
-    );
+    query = query.or(buildSearchFilter(q));
   }
   if (from) query = query.gte('created_at', from);
   if (to)   query = query.lte('created_at', to);
