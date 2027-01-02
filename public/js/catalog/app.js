@@ -150,6 +150,15 @@ function mediaHTML(p, tagInside) {
     </div>`;
 }
 
+/** Miniatura da sacola/favoritos: foto do item ou, sem foto (ou se ela falhar), ícone da categoria. */
+function itemThumbHTML(item) {
+  const foto = item.imagem
+    ? `<img src="${escapeHTML(item.imagem)}" alt="" loading="lazy"
+         onerror="this.closest('.ci-thumb').classList.remove('has-img');this.remove()">`
+    : "";
+  return `<div class="ci-thumb m-${item.categoria}${foto ? " has-img" : ""}">${catIcon(item.categoria)}${foto}</div>`;
+}
+
 /** Renderiza a imagem principal do modal com a URL passada (mantém marca + categoria). */
 function renderSheetMainImage(p, url) {
   const m = $("sheetMedia");
@@ -1227,7 +1236,7 @@ function renderWishlist() {
     .map(
       (item, idx) => `
       <div class="ci">
-        <div class="ci-thumb m-${item.categoria}">${catIcon(item.categoria)}</div>
+        ${itemThumbHTML(item)}
         <div class="ci-info">
           <b>${escapeHTML(item.nome)}</b>
           <small>${escapeHTML(item.marca)}</small>
@@ -1280,6 +1289,7 @@ function addToCart() {
         size: state.size,
         preco: p.preco,
         qty: state.qty,
+        imagem: coverImage(p) || null,
       },
     });
   }
@@ -1295,6 +1305,7 @@ function addToCart() {
       size: state.size,
       preco: p.preco,
       qty: state.qty,
+      imagem: coverImage(p) || null,
     });
   saveCart();
   closeOverlay("sheetOverlay");
@@ -1311,7 +1322,7 @@ function renderCart() {
     .map(
       (i, idx) => `
       <div class="ci">
-        <div class="ci-thumb m-${i.categoria}">${catIcon(i.categoria)}</div>
+        ${itemThumbHTML(i)}
         <div class="ci-info">
           <b>${i.nome}</b>
           <small>${i.marca} · Tam ${i.size} · Qtd ${i.qty}</small>
