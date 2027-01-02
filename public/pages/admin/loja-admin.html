@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css">
-  <link rel="stylesheet" href="/css/admin.css">
+  <link rel="stylesheet" href="/css/styles.css?v=10">
+  <link rel="stylesheet" href="/css/admin.css?v=10">
 </head>
 
 <body class="dash">
@@ -69,7 +69,7 @@
           </div>
           <div class="pe-row">
             <div class="pe-field">
-              <label for="lWhatsapp">WhatsApp (E.164 sem +)</label>
+              <label for="lWhatsapp">WhatsApp <small>— com 55 e DDD, só números</small></label>
               <input type="text" id="lWhatsapp" placeholder="5519995497415" inputmode="numeric">
             </div>
             <div class="pe-field">
@@ -131,15 +131,15 @@
           <div class="pe-toolbar">
             <input class="pe-search" id="estoqueQ" type="search" placeholder="Buscar produto…">
             <label class="pe-check-label">
-              <input type="checkbox" id="estoqueLow"> <span>Só ruptura</span>
+              <input type="checkbox" id="estoqueLow"> <span>Só estoque baixo</span>
             </label>
-            <button type="button" class="dash-btn ghost" id="btnExportRuptura" title="Exportar ruptura (CSV)">
+            <button type="button" class="dash-btn ghost dark" id="btnExportRuptura" title="Exportar itens com estoque baixo (CSV)">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="7 10 12 15 17 10"/>
                 <line x1="12" y1="15" x2="12" y2="3"/>
               </svg>
-              <span>Ruptura</span>
+              <span>Exportar CSV</span>
             </button>
           </div>
         </section>
@@ -185,7 +185,7 @@
               <option value="crediario">Crediário</option>
               <option value="outro">Outro</option>
             </select>
-            <button type="button" class="dash-btn ghost" id="btnExportVendas" title="Exportar vendas (CSV)">
+            <button type="button" class="dash-btn ghost dark" id="btnExportVendas" title="Exportar vendas (CSV)">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                 <polyline points="7 10 12 15 17 10"/>
@@ -299,9 +299,10 @@
     </div>
   </div>
 
-  <script src="/js/core/shared.js"></script>
-  <script src="/js/core/partials.js"></script>
-  <script src="/js/core/admin-shell.js"></script>
+  <script src="/js/core/session.js?v=10"></script>
+  <script src="/js/core/shared.js?v=10"></script>
+  <script src="/js/core/partials.js?v=10"></script>
+  <script src="/js/core/admin-shell.js?v=10"></script>
   <script>
     (function boot() {
       const P = VV.partials;
@@ -313,7 +314,7 @@
       VV.adminShell.mount({ active: "loja" });
     })();
   </script>
-  <script src="/js/admin/loja-admin.js"></script>
+  <script src="/js/admin/loja-admin.js?v=10"></script>
 </body>
 
 </html>

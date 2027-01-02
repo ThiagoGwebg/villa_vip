@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { escapeLike, containsFilter, fetchAll } = require('./dbUtil');
 
 /**
  * Acesso à tabela `products` do Supabase, devolvendo objetos no mesmo shape
@@ -55,13 +56,12 @@ const API_TO_DB = (p) => {
 };
 
 async function listAll() {
-  const { data, error } = await supabase
+  const rows = await fetchAll(() => supabase
     .from('products')
     .select('*')
-    .order('created_at', { ascending: true });
-
-  if (error) throw error;
-  return (data || []).map(DB_TO_API);
+    .order('created_at', { ascending: true })
+    .order('id'));
+  return rows.map(DB_TO_API);
 }
 
 /**
@@ -81,8 +81,7 @@ async function listPaginated({
     .select('*', { count: 'exact' });
 
   if (q && q.trim()) {
-    const term = `%${q.trim()}%`;
-    query = query.or(`id.ilike.${term},nome.ilike.${term},marca.ilike.${term}`);
+    query = query.or(containsFilter(['id', 'nome', 'marca'], q).join(','));
   }
   if (categoria) query = query.eq('categoria', categoria);
   if (marca)     query = query.eq('marca', marca);
@@ -113,11 +112,22 @@ async function getById(id) {
   const { data, error } = await supabase
     .from('products')
     .select('*')
-    .ilike('id', id)
+    .ilike('id', escapeLike(id))
     .maybeSingle();
 
   if (error) throw error;
   return data ? DB_TO_API(data) : null;
+}
+
+/** Busca vários produtos de uma vez pelos IDs exatos (IDs inexistentes são omitidos). */
+async function getByIds(ids) {
+  const { data, error } = await supabase
+    .from('products')
+    .select('*')
+    .in('id', ids);
+
+  if (error) throw error;
+  return (data || []).map(DB_TO_API);
 }
 
 async function exists(id) {
@@ -170,4 +180,28 @@ async function remove(id) {
   return data ? DB_TO_API(data) : null;
 }
 
-module.exports = { listAll, listPaginated, getById, exists, create, update, remove };
+/**
+ * Valida o que chega do painel. Devolve a mensagem de erro ou null. O
+ * navegador também valida, mas é aqui que um preço inválido é barrado.
+ */
+function validate(p) {
+  const preco = Number(p.preco);
+  if (!Number.isFinite(preco) || preco <= 0) return 'O preço precisa ser maior que zero.';
+  if (p.precoDe != null) {
+    const de = Number(p.precoDe);
+    if (!Number.isFinite(de) || de <= preco) {
+      return 'O preço "de" precisa ser maior que o preço atual.';
+    }
+  }
+  return null;
+}
+
+/** Próxima referência livre para o prefixo: BT-101, BT-102 → BT-103. */
+async function nextId(prefix) {
+  const rows = await fetchAll(() => supabase
+    .from('products').select('id').ilike('id', `${escapeLike(prefix)}-%`).order('id'));
+  const nums = rows.map((r) => Number(r.id.slice(prefix.length + 1))).filter(Number.isInteger);
+  return `${prefix}-${nums.length ? Math.max(...nums) + 1 : 101}`;
+}
+
+module.exports = { validate, nextId, listAll, listPaginated, getById, getByIds, exists, create, update, remove };

@@ -55,7 +55,8 @@ function itensResumo(itens) {
 
 /* ---------- Fetch ----------------------------------------------------- */
 async function load() {
-  setState('loading');
+  // Só a primeira carga troca a tela: filtrar não pode tirar o foco da busca.
+  if ($('pageContent').hidden) setState('loading');
   const params = new URLSearchParams({
     limit: state.limit,
     offset: state.offset,
@@ -85,8 +86,8 @@ async function load() {
 
 function updateStamp() {
   $('stamp').textContent = state.total
-    ? `${state.total} pedido(s) nos últimos 30 dias`
-    : 'Nenhum pedido nos últimos 30 dias';
+    ? `${state.total} pedido(s)`
+    : 'Nenhum pedido';
 }
 
 /* ---------- Render tabela --------------------------------------------- */
@@ -306,11 +307,18 @@ $('btnExport').addEventListener('click', () => {
   VV.downloadFile('/api/admin/reports/pedidos.csv' + (qs ? '?' + qs : ''));
 });
 $('btnRefresh').addEventListener('click', (e) => {
-  e.currentTarget.classList.add('is-spin');
+  const btn = e.currentTarget;
+  btn.classList.add('is-spin');
   load().finally(() =>
-    setTimeout(() => e.currentTarget.classList.remove('is-spin'), 500)
+    setTimeout(() => btn.classList.remove('is-spin'), 500)
   );
 });
 
 /* ---------- Boot ------------------------------------------------------ */
+// O painel e o sino abrem a lista já filtrada: /admin/pedidos?status=enviado
+const statusInicial = new URLSearchParams(location.search).get('status');
+if (STATUS_FLOW.includes(statusInicial)) {
+  state.status = statusInicial;
+  $('statusFilter').value = statusInicial;
+}
 if (VV.guard({ requireAdmin: true })) load();

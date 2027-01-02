@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css">
-  <link rel="stylesheet" href="/css/admin.css">
+  <link rel="stylesheet" href="/css/styles.css?v=10">
+  <link rel="stylesheet" href="/css/admin.css?v=10">
 </head>
 
 <body class="dash">
@@ -76,9 +76,10 @@
     </div>
   </div>
 
-  <script src="/js/core/shared.js"></script>
-  <script src="/js/core/partials.js"></script>
-  <script src="/js/core/admin-shell.js"></script>
+  <script src="/js/core/session.js?v=10"></script>
+  <script src="/js/core/shared.js?v=10"></script>
+  <script src="/js/core/partials.js?v=10"></script>
+  <script src="/js/core/admin-shell.js?v=10"></script>
   <script>
     (function boot() {
       VV.partials.adminTopbar({ subtitle: "Auditoria" });
@@ -86,6 +87,6 @@
       VV.adminShell.mount({ active: "auditoria" });
     })();
   </script>
-  <script src="/js/admin/auditoria-admin.js"></script>
+  <script src="/js/admin/auditoria-admin.js?v=10"></script>
 </body>
 </html>

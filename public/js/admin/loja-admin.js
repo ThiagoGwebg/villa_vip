@@ -71,6 +71,8 @@ function populateStoreSelect() {
   $('storeSelect').innerHTML = state.lojas
     .map((l) => `<option value="${l.id}">${VV.escapeHtml(l.nome)} — ${VV.escapeHtml(l.cidade)}/${l.uf}</option>`)
     .join('');
+  // Com uma loja só não há o que escolher.
+  $('storeSelect').hidden = state.lojas.length < 2;
 }
 
 async function selectStore(id) {
@@ -88,16 +90,22 @@ async function selectStore(id) {
 $('storeSelect').addEventListener('change', (e) => selectStore(e.target.value));
 
 /* ---------- Tabs ------------------------------------------------------ */
+// Cada aba tem endereço próprio: /admin/loja/estoque, /admin/loja/vendas.
 $('tabs').addEventListener('click', (e) => {
-  const btn = e.target.closest('.vv-tab');
-  if (!btn) return;
-  document.querySelectorAll('.vv-tab').forEach((t) => t.classList.remove('is-active'));
-  btn.classList.add('is-active');
-  const tab = btn.dataset.tab;
+  const tab = e.target.closest('.vv-tab')?.dataset.tab;
+  if (!tab) return;
+  showTab(tab);
+  history.replaceState(null, '', tab === 'loja' ? '/admin/loja' : `/admin/loja/${tab}`);
+});
+function showTab(tab) {
+  document.querySelectorAll('.vv-tab').forEach((t) =>
+    t.classList.toggle('is-active', t.dataset.tab === tab));
   $('tabLoja').hidden    = tab !== 'loja';
   $('tabEstoque').hidden = tab !== 'estoque';
   $('tabVendas').hidden  = tab !== 'vendas';
-});
+}
+const abaInicial = location.pathname.split('/')[3];
+if (['estoque', 'vendas'].includes(abaInicial)) showTab(abaInicial);
 
 /* ========================================================================
    ABA LOJA — editor de cadastro + horário + foto
@@ -302,7 +310,7 @@ function renderEstoque() {
   const rows = state.estoque.items;
   const current = Math.floor(state.estoque.offset / state.estoque.limit) + 1;
   const pages = Math.max(1, Math.ceil(state.estoque.total / state.estoque.limit));
-  $('estoqueCount').textContent = `${state.estoque.total} SKU(s) · página ${current} de ${pages}`;
+  $('estoqueCount').textContent = `${state.estoque.total} produto(s) · página ${current} de ${pages}`;
   $('estoqueEmpty').hidden = rows.length > 0;
 
   $('estoqueBody').innerHTML = rows.map((r) => {
@@ -318,7 +326,8 @@ function renderEstoque() {
         <td class="num"><input type="number" class="vv-inline-input" data-field="m" value="${r.minimo}" min="0" step="1"></td>
         <td>${r.atualizadoEm ? fmtDate(r.atualizadoEm) : '—'}</td>
         <td class="pe-actions">
-          ${baixo ? '<span class="vv-status vv-status--cancelado">Ruptura</span>' : ''}
+          ${!r.cadastrado ? '<span class="vv-status">Sem lançamento</span>'
+            : baixo ? '<span class="vv-status vv-status--cancelado">Estoque baixo</span>' : ''}
           <button class="pe-act" data-act="save">Salvar</button>
         </td>
       </tr>`;

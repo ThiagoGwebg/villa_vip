@@ -94,6 +94,8 @@ $$;
 -- ----------------------------------------------------------------------------
 --  pg_cron: roda a geração a cada 6h. Faxina automática a cada dia.
 -- ----------------------------------------------------------------------------
+create extension if not exists pg_cron;
+
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then

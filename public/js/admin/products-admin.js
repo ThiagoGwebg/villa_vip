@@ -115,17 +115,17 @@ function renderTable() {
     .map(
       (p) => `
       <tr>
-        <td><code class="pe-ref">${p.id}</code></td>
-        <td><span class="t-name">${p.nome}</span></td>
+        <td><code class="pe-ref">${VV.escapeHtml(p.id)}</code></td>
+        <td><span class="t-name">${VV.escapeHtml(p.nome)}</span></td>
         <td><span class="pe-badge">${catNome(p.categoria)}</span></td>
-        <td>${p.marca}</td>
+        <td>${VV.escapeHtml(p.marca)}</td>
         <td class="num">${brl(p.preco)}</td>
         <td class="num">${p.precoDe ? `<span class="t-was">${brl(p.precoDe)}</span>` : "—"}</td>
         <td>${p.tag ? `<span class="pill pe-pill-tag">${p.tag}</span>` : "—"}</td>
         <td class="tc">${p.destaque ? `<span class="pe-check" title="Em destaque">✓</span>` : "—"}</td>
         <td class="pe-actions">
-          <button class="pe-act edit" data-id="${p.id}">Editar</button>
-          <button class="pe-act del"  data-id="${p.id}" data-nome="${p.nome}">Excluir</button>
+          <button class="pe-act edit" data-id="${VV.escapeHtml(p.id)}">Editar</button>
+          <button class="pe-act del"  data-id="${VV.escapeHtml(p.id)}" data-nome="${VV.escapeHtml(p.nome)}">Excluir</button>
         </td>
       </tr>`
     )
@@ -157,7 +157,7 @@ function renderTagChips() {
   currentTamanhos.forEach((t, i) => {
     const chip = document.createElement("span");
     chip.className = "pe-tag-chip";
-    chip.innerHTML = `${t} <button type="button" aria-label="Remover ${t}" data-i="${i}">×</button>`;
+    chip.innerHTML = `${VV.escapeHtml(t)} <button type="button" aria-label="Remover ${VV.escapeHtml(t)}" data-i="${i}">×</button>`;
     chip.querySelector("button").addEventListener("click", () => {
       currentTamanhos.splice(i, 1);
       renderTagChips();
@@ -201,7 +201,7 @@ function renderGallery() {
   if (!grid) return;
   const slots = currentImages.map((url, i) => `
     <div class="pe-thumb${i === 0 ? " is-cover" : ""}" data-i="${i}">
-      <img src="${url}" alt="Foto ${i + 1}" loading="lazy">
+      <img src="${VV.escapeHtml(url)}" alt="Foto ${i + 1}" loading="lazy">
       ${i === 0 ? '<span class="pe-thumb-badge">Capa</span>' : ""}
       <div class="pe-thumb-actions">
         ${i > 0 ? `<button type="button" class="pe-thumb-btn" data-cover="${i}" title="Definir como capa">★</button>` : ""}
@@ -433,6 +433,10 @@ function openEdit(id) {
 
   populateFormSelects();
   $("fCategoria").value = p.categoria;
+  // Marca fora da lista da loja: mantém a opção, senão salvar apagaria o valor.
+  if (![...$("fMarca").options].some((o) => o.value === p.marca)) {
+    $("fMarca").add(new Option(p.marca, p.marca));
+  }
   $("fMarca").value = p.marca;
 
   // Compat: produtos antigos só tinham `imagem`; novos têm `imagens[]`.
@@ -457,7 +461,7 @@ async function openDelete(id, nome) {
   });
   if (!ok) return;
   try {
-    const res = await authFetch(`/api/admin/products/${id}`, { method: "DELETE" });
+    const res = await authFetch(`/api/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       VV.toast(data.message || "Erro ao excluir.", { kind: "error" });
@@ -489,21 +493,18 @@ function showFormMsg(text, kind) {
   el.hidden = false;
 }
 
-/* ---------- Auto-sugestão de ID ao trocar categoria --------------------
-   Usa apenas a página visível como amostra; em prod, devs podem rodar
-   ?all=1 ou conferir manualmente. É só uma sugestão — o backend valida
-   colisão antes de criar (server.js: products.exists).
-   --------------------------------------------------------------------- */
-$("fCategoria").addEventListener("change", () => {
+/* ---------- Sugestão de referência ao escolher a categoria -------------- */
+$("fCategoria").addEventListener("change", async () => {
   if (editingId) return;
-  const prefix = CAT_PREFIX[$("fCategoria").value];
+  const categoria = $("fCategoria").value;
+  const prefix = CAT_PREFIX[categoria];
   if (!prefix) return;
-  const existing = page.items
-    .filter((p) => p.id.startsWith(prefix + "-"))
-    .map((p) => parseInt(p.id.split("-")[1]))
-    .filter((n) => !isNaN(n));
-  const next = existing.length ? Math.max(...existing) + 1 : 101;
-  $("fId").value = `${prefix}-${next}`;
+  try {
+    const res = await authFetch(`/api/admin/products/next-id?prefix=${prefix}`);
+    if (!res.ok) return;
+    const { id } = await res.json();
+    if (!editingId && $("fCategoria").value === categoria) $("fId").value = id;
+  } catch { /* é só sugestão: a pessoa pode digitar */ }
 });
 
 /* ---------- Tag input events ------------------------------------------- */
@@ -564,7 +565,7 @@ $("productForm").addEventListener("submit", async (e) => {
   VV.setBusy(btn, true, "Salvando…");
 
   try {
-    const url    = editingId ? `/api/admin/products/${editingId}` : "/api/admin/products";
+    const url    = editingId ? `/api/admin/products/${encodeURIComponent(editingId)}` : "/api/admin/products";
     const method = editingId ? "PUT" : "POST";
     const res    = await authFetch(url, { method, body: JSON.stringify(body) });
     const data   = await res.json();

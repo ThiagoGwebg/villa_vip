@@ -43,6 +43,17 @@ const loginLimiter = rateLimit({
 });
 
 /**
+ * Renovação de sessão: automática, uma por hora por aba. O limite é folgado
+ * porque várias pessoas da loja saem pelo mesmo IP.
+ */
+const refreshLimiter = rateLimit({
+  ...baseHeaders,
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  message: message('Muitas tentativas. Aguarde alguns minutos e tente novamente.'),
+});
+
+/**
  * Mutações de admin (POST/PUT/DELETE): 60 req/min por usuário. Confortável
  * para CRUD humano, derruba scripts maliciosos.
  */
@@ -81,6 +92,7 @@ const analyticsLimiter = rateLimit({
 
 module.exports = {
   loginLimiter,
+  refreshLimiter,
   writeLimiter,
   uploadLimiter,
   analyticsLimiter,

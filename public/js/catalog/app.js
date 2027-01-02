@@ -127,18 +127,18 @@ function coverImage(p) {
 /* ---------- Mídia (foto real ou placeholder ilustrado por categoria) ---------- */
 function mediaHTML(p, tagInside) {
   const tagHTML = tagInside && p.tag
-    ? `<span class="tag ${p.tag === "Novo" ? "novo" : ""}">${p.tag}</span>`
+    ? `<span class="tag ${p.tag === "Novo" ? "novo" : ""}">${escapeHTML(p.tag)}</span>`
     : "";
   const capa = coverImage(p);
   if (capa) {
     return `
       <div class="card-media m-${p.categoria} has-img">
         ${tagHTML}
-        <img class="card-img" src="${escapeHTML(capa)}" alt="${escapeHTML(p.nome)}"
+        <img class="card-img" loading="lazy" src="${escapeHTML(capa)}" alt="${escapeHTML(p.nome)}"
           onerror="this.closest('.card-media').classList.remove('has-img')">
         <span class="wm" aria-hidden="true">${BULL}</span>
         <span class="cat-ico" aria-hidden="true">${catIcon(p.categoria)}</span>
-        <span class="m-brand">${p.marca}</span>
+        <span class="m-brand">${escapeHTML(p.marca)}</span>
       </div>`;
   }
   return `
@@ -146,8 +146,17 @@ function mediaHTML(p, tagInside) {
       ${tagHTML}
       <span class="wm" aria-hidden="true">${BULL}</span>
       <span class="cat-ico" aria-hidden="true">${catIcon(p.categoria)}</span>
-      <span class="m-brand">${p.marca}</span>
+      <span class="m-brand">${escapeHTML(p.marca)}</span>
     </div>`;
+}
+
+/** Miniatura da sacola/favoritos: foto do item ou, sem foto (ou se ela falhar), ícone da categoria. */
+function itemThumbHTML(item) {
+  const foto = item.imagem
+    ? `<img src="${escapeHTML(item.imagem)}" alt="" loading="lazy"
+         onerror="this.closest('.ci-thumb').classList.remove('has-img');this.remove()">`
+    : "";
+  return `<div class="ci-thumb m-${item.categoria}${foto ? " has-img" : ""}">${catIcon(item.categoria)}${foto}</div>`;
 }
 
 /** Renderiza a imagem principal do modal com a URL passada (mantém marca + categoria). */
@@ -160,14 +169,15 @@ function renderSheetMainImage(p, url) {
          onerror="this.closest('.sheet-media').classList.remove('has-img')">
        <span class="wm" aria-hidden="true">${BULL}</span>
        <span class="cat-ico" aria-hidden="true">${catIcon(p.categoria)}</span>
-       <span class="m-brand">${p.marca}</span>`
+       <span class="m-brand">${escapeHTML(p.marca)}</span>`
     : `<span class="wm" aria-hidden="true">${BULL}</span>
        <span class="cat-ico" aria-hidden="true">${catIcon(p.categoria)}</span>
-       <span class="m-brand">${p.marca}</span>`;
+       <span class="m-brand">${escapeHTML(p.marca)}</span>`;
 }
 
 /* ---------- Boot ---------- */
 async function init() {
+  $("grid").innerHTML = '<div class="card-skeleton" aria-hidden="true"></div>'.repeat(8);
   state.store = await fetch(API.store).then((r) => r.json());
 
   // Carrega lista completa uma vez (alimenta destaques + relacionados sem novo request)
@@ -187,20 +197,28 @@ async function init() {
 
   // Se a pessoa tentou favoritar/sacolar sem login, aplica a ação agora que voltou logada
   applyPendingAction();
+  refreshCart();
 
-  // Deep link: ?p=ID abre o modal direto (compartilhamento + recarregar página)
+  // Deep link: /p/ID abre o modal direto (compartilhamento + recarregar página)
   maybeOpenFromUrl();
 }
 
 /* ---------- Deep link & share ---------- */
 /** Monta a URL pública e absoluta de um produto (usada em share + history). */
 function productUrl(id) {
-  return `${location.origin}/?p=${encodeURIComponent(id)}`;
+  return `${location.origin}/p/${encodeURIComponent(id)}`;
 }
 
-/** Lê ?p= e abre o modal se o produto existir; chamado no boot e no popstate. */
+/** ID do produto na URL: /p/ID, ou /?p=ID nos links compartilhados antes. */
+function productIdFromUrl() {
+  const m = location.pathname.match(/^\/p\/([^/]+)$/);
+  try { if (m) return decodeURIComponent(m[1]); } catch { return null; }
+  return new URLSearchParams(location.search).get("p");
+}
+
+/** Lê o produto da URL e abre o modal se o produto existir; chamado no boot e no popstate. */
 function maybeOpenFromUrl() {
-  const id = new URLSearchParams(location.search).get("p");
+  const id = productIdFromUrl();
   if (!id) {
     if (state.current) closeOverlay("sheetOverlay");
     return;
@@ -564,9 +582,9 @@ function renderAuth() {
     
     // Configura avatar com inicial do nome se não houver foto
     if (!state.user.avatar) {
-      const init = state.user.nome.charAt(0).toUpperCase();
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#2a1d10"/><text x="50" y="66" font-family="Inter, sans-serif" font-size="45" font-weight="600" fill="#fff" text-anchor="middle">${init}</text></svg>`;
-      $("userAvatarImg").src = `data:image/svg+xml;base64,${btoa(svg)}`;
+      const init = [...state.user.nome][0].toUpperCase();
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#2a1d10"/><text x="50" y="66" font-family="Inter, sans-serif" font-size="45" font-weight="600" fill="#fff" text-anchor="middle">${escapeHTML(init)}</text></svg>`;
+      $("userAvatarImg").src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
     }
   } else {
     btnLogin.hidden = false;
@@ -581,8 +599,7 @@ function toggleUserMenu(e) {
 }
 
 function handleLogout() {
-  localStorage.removeItem("token");
-  localStorage.removeItem("user");
+  VVSession.limpar();
   localStorage.removeItem("vv_cart");
   localStorage.removeItem("vv_wishlist");
   state.user = null;
@@ -601,40 +618,37 @@ function getToken() {
 }
 
 /**
- * fetch com Authorization. Se a sessão expirou (401), limpa o login e
+ * fetch com Authorization. Se a sessão acabou de vez, limpa o login e
  * devolve null — quem chamou decide a mensagem amigável.
  */
 async function authFetch(url, opts = {}) {
-  const token = getToken();
-  if (!token) return null;
-  const res = await fetch(url, {
+  if (!getToken()) return null;
+  const res = await VVSession.fetch(url, {
     ...opts,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-      ...(opts.headers || {}),
-    },
+    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
   });
-  if (res.status === 401) {
+  if (!res) {
     handleLogout();
     flash("Sua sessão expirou. Entre novamente.");
-    return null;
   }
   return res;
 }
 
 /* ---------- Persistência do pedido (Meus Pedidos) ---------- */
-/** Grava no Supabase o pedido finalizado pelo WhatsApp (só se logado). */
+/** Grava o pedido finalizado pelo WhatsApp (só se logado). Devolve se gravou. */
 async function recordOrder(itens) {
-  if (!state.user || !getToken() || !itens.length) return;
+  if (!state.user || !getToken() || !itens.length) return false;
   try {
-    await authFetch(API.orders, {
+    const res = await authFetch(API.orders, {
       method: "POST",
       body: JSON.stringify({ itens }),
     });
+    if (res && !res.ok) console.error("Pedido não registrado:", res.status);
+    return !!res?.ok;
   } catch (err) {
     // Não bloqueia a conversão no WhatsApp se o registro falhar.
     console.error("Falha ao registrar pedido:", err);
+    return false;
   }
 }
 
@@ -661,7 +675,13 @@ async function openOrders() {
   body.innerHTML = `<p class="cart-empty">Carregando…</p>`;
   openOverlay("ordersOverlay");
 
-  const res = await authFetch(API.orders);
+  let res;
+  try {
+    res = await authFetch(API.orders);
+  } catch {
+    body.innerHTML = `<p class="cart-empty">Sem conexão. Tente de novo em instantes.</p>`;
+    return;
+  }
   if (!res) {
     closeOverlay("ordersOverlay");
     return;
@@ -749,13 +769,18 @@ async function submitProfile(e) {
   btn.textContent = "Salvando…";
   $("profileMsg").hidden = true;
 
-  const res = await authFetch(API.profile, {
-    method: "PUT",
-    body: JSON.stringify({ nome, senha: senha || undefined }),
-  });
-
-  btn.disabled = false;
-  btn.textContent = "Salvar alterações";
+  let res;
+  try {
+    res = await authFetch(API.profile, {
+      method: "PUT",
+      body: JSON.stringify({ nome, senha: senha || undefined }),
+    });
+  } catch {
+    return profileMsg("Sem conexão. Tente de novo em instantes.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Salvar alterações";
+  }
 
   if (!res) {
     closeOverlay("profileOverlay");
@@ -774,6 +799,7 @@ async function submitProfile(e) {
 }
 
 /* ---------- Carregar / renderizar produtos ---------- */
+let ultimaBusca = 0;
 async function loadProducts() {
   const qs = new URLSearchParams();
   if (state.categoria !== "todos") qs.set("categoria", state.categoria);
@@ -781,11 +807,29 @@ async function loadProducts() {
   if (state.q) qs.set("q", state.q);
   qs.set("ordenar", state.ordenar);
 
-  const { total, produtos } = await fetch(API.products(qs.toString())).then(
-    (r) => r.json()
-  );
-
   const grid = $("grid");
+  const pedido = ++ultimaBusca;
+  let total, produtos;
+  try {
+    const res = await fetch(API.products(qs.toString()));
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    ({ total, produtos } = await res.json());
+  } catch (err) {
+    console.error("Falha ao carregar produtos:", err);
+    if (pedido !== ultimaBusca) return;
+    $("resultsCount").textContent = "";
+    $("emptyState").hidden = true;
+    grid.innerHTML = `
+      <div class="grid-error" role="alert">
+        <p>Não conseguimos carregar os produtos agora.</p>
+        <button class="btn-ghost" id="gridRetry">Tentar de novo</button>
+      </div>`;
+    $("gridRetry").addEventListener("click", () => location.reload());
+    return;
+  }
+  // Uma busca mais nova já saiu: descarta a resposta atrasada.
+  if (pedido !== ultimaBusca) return;
+
   $("resultsCount").textContent =
     total === 0 ? "Nenhum produto" : `${total} produto${total > 1 ? "s" : ""}`;
   const filtering =
@@ -807,17 +851,17 @@ async function loadProducts() {
       const off = p.precoDe ? Math.round((1 - p.preco / p.precoDe) * 100) : 0;
       const tams = Array.isArray(p.tamanhos) ? p.tamanhos : [];
       const tamsLabel = tams.length
-        ? (tams.length === 1 ? `Tam. ${tams[0]}` : `Tam. ${tams[0]} ao ${tams[tams.length - 1]}`)
+        ? (tams.length === 1 ? (/^[uú]nico$/i.test(tams[0]) ? "Tamanho único" : `Tam. ${tams[0]}`) : `Tam. ${tams[0]} ao ${tams[tams.length - 1]}`)
         : "";
       return `
-      <article class="card${off ? " on-sale" : ""}" data-id="${p.id}">
+      <article class="card${off ? " on-sale" : ""}" data-id="${escapeHTML(p.id)}">
         ${mediaHTML(p, true)}
         ${off > 0 ? `<span class="badge-off">-${off}%</span>` : ""}
-        <button class="btn-wish${wl ? " active" : ""}" data-wish="${p.id}" aria-label="${wl ? "Remover dos desejos" : "Salvar nos desejos"}">${HEART_SVG}</button>
+        <button class="btn-wish${wl ? " active" : ""}" data-wish="${escapeHTML(p.id)}" aria-label="${wl ? "Remover dos desejos" : "Salvar nos desejos"}">${HEART_SVG}</button>
         <div class="card-body">
-          <span class="c-brand">${p.marca}</span>
-          <h3 class="c-name">${p.nome}</h3>
-          ${tamsLabel ? `<span class="c-sizes">${tamsLabel}</span>` : ""}
+          <span class="c-brand">${escapeHTML(p.marca)}</span>
+          <h3 class="c-name">${escapeHTML(p.nome)}</h3>
+          ${tamsLabel ? `<span class="c-sizes">${escapeHTML(tamsLabel)}</span>` : ""}
           <div class="c-price">
             <span class="now">${brl(p.preco)}</span>
             ${p.precoDe ? `<span class="old">${brl(p.precoDe)}</span>` : ""}
@@ -852,12 +896,13 @@ function openSheet(id, produtos, opts) {
   state.current = p;
   state.size = null;
   state.qty = 1;
+  const tams = Array.isArray(p.tamanhos) ? p.tamanhos : [];
 
-  // Deep link: atualiza URL/título sem recarregar (pula quando viemos do popstate/?p=)
+  // Deep link: atualiza URL/título sem recarregar (pula quando viemos do popstate ou de um link)
   if (!(opts && opts.skipHistory)) {
     try {
       const url = productUrl(p.id);
-      const replacing = location.search.startsWith("?p=");
+      const replacing = !!productIdFromUrl();
       const stateObj = { productId: p.id };
       if (replacing) history.replaceState(stateObj, "", url);
       else           history.pushState(stateObj, "", url);
@@ -872,11 +917,10 @@ function openSheet(id, produtos, opts) {
   const capa = galeria[0] || null;
   renderSheetMainImage(p, capa);
 
-  // Thumbnails: reais quando há ≥2 fotos; decorativos quando só 1 (sugere galeria sem mentir muito)
+  // Miniaturas só quando há mais de uma foto para alternar.
   const thumbsBox = $("sheetThumbs");
   if (thumbsBox) {
     if (galeria.length >= 2) {
-      thumbsBox.removeAttribute("aria-hidden");
       thumbsBox.innerHTML = galeria.map((url, i) => `
         <button type="button" class="sheet-thumb m-${p.categoria} has-img${i === 0 ? " active" : ""}" data-thumb="${i}">
           <img src="${escapeHTML(url)}" alt="Foto ${i + 1}">
@@ -890,14 +934,9 @@ function openSheet(id, produtos, opts) {
         })
       );
     } else {
-      thumbsBox.setAttribute("aria-hidden", "true");
-      thumbsBox.innerHTML = [0, 1, 2].map((i) => `
-        <div class="sheet-thumb m-${p.categoria}${i === 0 ? " active" : ""}${capa && i === 0 ? " has-img" : ""}">
-          ${capa && i === 0
-            ? `<img src="${escapeHTML(capa)}" alt="">`
-            : `<span class="cat-ico" aria-hidden="true">${catIcon(p.categoria)}</span>`}
-        </div>`).join("");
+      thumbsBox.innerHTML = "";
     }
+    thumbsBox.hidden = galeria.length < 2;
   }
 
   // --- Breadcrumb / referência ---
@@ -938,12 +977,12 @@ function openSheet(id, produtos, opts) {
   }
 
   // --- Tamanhos ---
-  const tams = Array.isArray(p.tamanhos) ? p.tamanhos : [];
+  $("sizeGrid").closest(".opt-block").hidden = !tams.length;
   $("sizeReq").textContent = "— selecione";
   $("sizeReq").classList.remove("ok");
   $("sizeCount").textContent = tams.length ? `${tams.length} disponíve${tams.length === 1 ? "l" : "is"}` : "";
   $("sizeGrid").innerHTML = tams
-    .map((t) => `<button class="size-btn" data-size="${t}">${t}</button>`)
+    .map((t) => `<button class="size-btn" data-size="${escapeHTML(t)}">${escapeHTML(t)}</button>`)
     .join("");
   $("sizeGrid")
     .querySelectorAll(".size-btn")
@@ -957,6 +996,9 @@ function openSheet(id, produtos, opts) {
         $("sizeReq").classList.add("ok");
       })
     );
+
+  // Só um tamanho: já vem escolhido.
+  if (tams.length === 1) $("sizeGrid").querySelector(".size-btn").click();
 
   // Link "não tem meu tamanho" pré-preenche WhatsApp
   const sizeHelpMsg = encodeURIComponent(
@@ -1028,7 +1070,7 @@ function msgProduto(p, size, qty) {
     `Olá, ${state.store.nome}! 🤠 Vi no catálogo digital e quero este produto:\n\n` +
     `• *${p.nome}*\n` +
     `• Marca: ${p.marca}\n` +
-    `• Tamanho: ${size}\n` +
+    (size ? `• Tamanho: ${size}\n` : "") +
     `• Qtd: ${qty}\n` +
     `• Valor: ${brl(p.preco)}\n` +
     `• Ref: #${p.id}\n\n` +
@@ -1036,9 +1078,12 @@ function msgProduto(p, size, qty) {
   );
 }
 
+/** Produto com tamanhos cadastrados e nenhum escolhido. Sem tamanhos, não exige. */
+const faltaTamanho = (p) => !!(p.tamanhos && p.tamanhos.length) && !state.size;
+
 function buyNow() {
   const p = state.current;
-  if (!state.size) {
+  if (faltaTamanho(p)) {
     flash("Escolha um tamanho primeiro 👆");
     pulseSizes();
     return;
@@ -1059,14 +1104,12 @@ function buyNow() {
 
 /* ---------- Sync sacola/favoritos com servidor ---------- */
 async function loadFromServer() {
-  if (!state.user) { console.log("[VV] loadFromServer: pulou (sem usuário)"); return; }
+  if (!state.user) return;
   try {
-    console.log("[VV] loadFromServer: buscando dados do usuário", state.user.id);
     const res = await authFetch("/api/user-data");
     if (!res) { console.error("[VV] loadFromServer: sessão inválida ou sem token"); return; }
     if (!res.ok) { console.error("[VV] loadFromServer: erro HTTP", res.status, await res.text()); return; }
     const data = await res.json();
-    console.log("[VV] loadFromServer: recebeu", JSON.stringify(data));
     state.cart = Array.isArray(data.cart) ? data.cart : [];
     state.wishlist = Array.isArray(data.wishlist) ? data.wishlist : [];
     localStorage.setItem("vv_cart", JSON.stringify(state.cart));
@@ -1081,14 +1124,12 @@ async function loadFromServer() {
 async function syncToServer() {
   if (!state.user) return;
   try {
-    console.log("[VV] syncToServer: salvando", state.cart.length, "itens na sacola,", state.wishlist.length, "favoritos");
     const res = await authFetch("/api/user-data", {
       method: "PUT",
       body: JSON.stringify({ cart: state.cart, wishlist: state.wishlist }),
     });
     if (!res) { console.error("[VV] syncToServer: sem resposta (token inválido?)"); return; }
     if (!res.ok) { console.error("[VV] syncToServer: erro HTTP", res.status, await res.text()); return; }
-    console.log("[VV] syncToServer: OK");
   } catch (err) {
     console.error("[VV] syncToServer exception:", err);
   }
@@ -1178,7 +1219,7 @@ function toggleWishlist(p) {
         categoria: p.categoria,
         preco: p.preco,
         precoDe: p.precoDe || null,
-        imagem: p.imagem || null,
+        imagem: coverImage(p),
         tag: p.tag || null,
         tamanhos: p.tamanhos || [],
       },
@@ -1196,7 +1237,7 @@ function toggleWishlist(p) {
       categoria: p.categoria,
       preco: p.preco,
       precoDe: p.precoDe || null,
-      imagem: p.imagem || null,
+      imagem: coverImage(p),
       tag: p.tag || null,
       tamanhos: p.tamanhos || [],
     });
@@ -1227,16 +1268,25 @@ function renderWishlist() {
     .map(
       (item, idx) => `
       <div class="ci">
-        <div class="ci-thumb m-${item.categoria}">${catIcon(item.categoria)}</div>
+        ${itemThumbHTML(item)}
         <div class="ci-info">
           <b>${escapeHTML(item.nome)}</b>
           <small>${escapeHTML(item.marca)}</small>
           <span class="ci-price">${brl(item.preco)}</span>
+          ${state.allProducts.some((p) => p.id === item.id)
+            ? `<button class="ci-open" data-wl-open="${escapeHTML(item.id)}">Ver produto</button>`
+            : `<small>Fora do catálogo no momento</small>`}
         </div>
         <button class="ci-remove" data-wl-rm="${idx}">remover</button>
       </div>`
     )
     .join("");
+  box.querySelectorAll("[data-wl-open]").forEach((b) =>
+    b.addEventListener("click", () => {
+      closeOverlay("wishlistOverlay");
+      openSheet(b.dataset.wlOpen, state.allProducts);
+    })
+  );
   box.querySelectorAll("[data-wl-rm]").forEach((b) =>
     b.addEventListener("click", () => {
       const removed = state.wishlist.splice(+b.dataset.wlRm, 1)[0];
@@ -1253,6 +1303,32 @@ function saveCart() {
   updateCartBadge();
   syncToServer();
 }
+/**
+ * Alinha a sacola salva ao catálogo atual. O servidor grava o pedido com o
+ * preço do catálogo, então a mensagem do WhatsApp precisa usar o mesmo valor.
+ */
+function refreshCart() {
+  if (!state.cart.length || !state.allProducts.length) return;
+  const byId = new Map(state.allProducts.map((p) => [p.id, p]));
+  const kept = state.cart.filter((i) => byId.has(i.id));
+  const removed = state.cart.length - kept.length;
+  let repriced = false;
+  for (const i of kept) {
+    const { preco } = byId.get(i.id);
+    if (i.preco !== preco) {
+      i.preco = preco;
+      repriced = true;
+    }
+  }
+  if (!removed && !repriced) return;
+  state.cart = kept;
+  saveCart();
+  flash(
+    removed
+      ? "Tiramos da sacola itens que saíram do catálogo"
+      : "Atualizamos os preços da sua sacola"
+  );
+}
 function updateCartBadge() {
   const n = state.cart.reduce((s, i) => s + i.qty, 0);
   const badge = $("cartCount");
@@ -1261,12 +1337,12 @@ function updateCartBadge() {
 }
 function addToCart() {
   const p = state.current;
-  if (!state.size) {
+  if (faltaTamanho(p)) {
     flash("Escolha um tamanho primeiro 👆");
     pulseSizes();
     return;
   }
-  const key = p.id + "|" + state.size;
+  const key = p.id + "|" + (state.size || "");
   // Sem login: guarda o item escolhido e manda pro login antes de sacolar
   if (!state.user) {
     return redirectToLogin({
@@ -1280,6 +1356,7 @@ function addToCart() {
         size: state.size,
         preco: p.preco,
         qty: state.qty,
+        imagem: coverImage(p) || null,
       },
     });
   }
@@ -1295,6 +1372,7 @@ function addToCart() {
       size: state.size,
       preco: p.preco,
       qty: state.qty,
+      imagem: coverImage(p) || null,
     });
   saveCart();
   closeOverlay("sheetOverlay");
@@ -1311,16 +1389,33 @@ function renderCart() {
     .map(
       (i, idx) => `
       <div class="ci">
-        <div class="ci-thumb m-${i.categoria}">${catIcon(i.categoria)}</div>
+        ${itemThumbHTML(i)}
         <div class="ci-info">
-          <b>${i.nome}</b>
-          <small>${i.marca} · Tam ${i.size} · Qtd ${i.qty}</small>
-          <span class="ci-price">${brl(i.preco * i.qty)}</span>
+          <b>${escapeHTML(i.nome)}</b>
+          <small>${escapeHTML(i.marca)}${i.size ? ` · Tam ${escapeHTML(i.size)}` : ""}</small>
+          <div class="ci-row">
+            <div class="ci-qty">
+              <button data-step="${idx}:-1" aria-label="Diminuir quantidade"${i.qty <= 1 ? " disabled" : ""}>−</button>
+              <span aria-live="polite">${i.qty}</span>
+              <button data-step="${idx}:1" aria-label="Aumentar quantidade"${i.qty >= 99 ? " disabled" : ""}>+</button>
+            </div>
+            <span class="ci-price">${brl(i.preco * i.qty)}</span>
+          </div>
         </div>
         <button class="ci-remove" data-rm="${idx}">remover</button>
       </div>`
     )
     .join("");
+  box.querySelectorAll("[data-step]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const [idx, passo] = b.dataset.step.split(":").map(Number);
+      const item = state.cart[idx];
+      item.qty = Math.min(99, Math.max(1, item.qty + passo));
+      saveCart();
+      renderCart();
+      box.querySelector(`[data-step="${b.dataset.step}"]`)?.focus();
+    })
+  );
   box.querySelectorAll("[data-rm]").forEach((b) =>
     b.addEventListener("click", () => {
       state.cart.splice(+b.dataset.rm, 1);
@@ -1340,7 +1435,7 @@ function checkoutWa() {
   const linhas = state.cart
     .map(
       (i, n) =>
-        `${n + 1}. *${i.nome}* — ${i.marca} | Tam ${i.size} | Qtd ${i.qty} | #${i.id}`
+        `${n + 1}. *${i.nome}* — ${i.marca}${i.size ? ` | Tam ${i.size}` : ""} | Qtd ${i.qty} | #${i.id}`
     )
     .join("\n");
   const total = state.cart.reduce((s, i) => s + i.preco * i.qty, 0);
@@ -1349,8 +1444,21 @@ function checkoutWa() {
     `${linhas}\n\n` +
     `Total estimado: ${brl(total)} (a confirmar)\n` +
     `Fico no aguardo! 🙌`;
-  recordOrder(state.cart.map((i) => ({ ...i })));
+  const itens = state.cart.map((i) => ({ ...i }));
   window.open(waLink(msg), "_blank");
+  // Só esvazia se o pedido ficou salvo em "Meus Pedidos"; senão a pessoa
+  // perderia os itens, e um segundo toque gravaria o pedido de novo.
+  const btn = $("btnCheckoutWa");
+  btn.disabled = true;
+  recordOrder(itens)
+    .then((gravou) => {
+      if (!gravou) return;
+      state.cart = [];
+      saveCart();
+      closeOverlay("cartOverlay");
+      flash("Pedido salvo em Meus Pedidos. Conclua no WhatsApp 🤠");
+    })
+    .finally(() => { btn.disabled = false; });
 }
 
 /* ---------- UI helpers ---------- */
@@ -1367,8 +1475,8 @@ function closeOverlay(id) {
     document.title = (state.store && state.store.nome)
       ? `${state.store.nome} — Catálogo Digital`
       : document.title;
-    if (location.search.startsWith("?p=")) {
-      try { history.replaceState({}, "", location.pathname); } catch {}
+    if (productIdFromUrl()) {
+      try { history.replaceState({}, "", "/"); } catch {}
     }
   }
 }

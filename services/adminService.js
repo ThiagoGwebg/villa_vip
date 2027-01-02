@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { escapeLike } = require('./dbUtil');
 
 /**
  * Verifica no banco se o e-mail pertence a um administrador.
@@ -20,7 +21,7 @@ async function isAdminEmail(email) {
   const { data, error } = await supabase
     .from('profiles')
     .select('admin')
-    .ilike('email', normalized)
+    .ilike('email', escapeLike(normalized))
     .maybeSingle();
 
   if (error) {

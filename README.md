@@ -34,8 +34,9 @@ dinâmico do WhatsApp com a mensagem pronta** — o "gancho de conversão" do pr
 1. Crie o projeto em [supabase.com](https://supabase.com).
 2. **SQL Editor** → cole e execute, na ordem:
    - `db/products.sql`  (tabela de produtos + bucket Storage + função `set_updated_at`)
-   - `db/pedidos.sql`   (tabela de pedidos do "Meus Pedidos")
+   - `db/migrations/002_add_imagens_array.sql` (galeria de fotos do produto)
    - `db/profiles.sql`  (espelho de `auth.users` + flag admin + trigger `handle_new_user`)
+   - `db/pedidos.sql`   (tabela de pedidos do "Meus Pedidos"; banco já existente: rode também `db/migrations/003_manter_historico_pedidos.sql`, senão os pedidos continuam sendo apagados após 30 dias)
    - `db/user_data.sql` (carrinho + wishlist persistidos por usuário)
    - `db/stores.sql`    (lojas físicas, estoque, vendas presenciais + bucket `store-images`)
    - `db/audit.sql`     (log de auditoria das ações de admin)
@@ -55,7 +56,7 @@ dinâmico do WhatsApp com a mensagem pronta** — o "gancho de conversão" do pr
 
 ```bash
 git clone https://github.com/ThiagoGwebg/villa_vip.git
-cd villa_vip/catalogo-villa-vip
+cd villa_vip
 cp .env.example .env       # preencha SUPABASE_URL e SUPABASE_KEY
 npm install
 npm run seed:products      # importa os 22 produtos iniciais para o Supabase
@@ -69,7 +70,7 @@ npm run dev                # http://localhost:3000
 1. Faça push do repositório no GitHub.
 2. **vercel.com → Add New Project** → importe o repositório.
 3. **Configure Project**:
-   - **Root Directory**: `catalogo-villa-vip`
+   - **Root Directory**: deixe a raiz do repositório
    - **Framework Preset**: Other
    - **Build Command**: deixe em branco
    - **Output Directory**: deixe em branco
@@ -104,7 +105,7 @@ catalogo-villa-vip/
 ├── server.js             App Express (local dev + export para serverless)
 ├── vercel.json           Rewrites, headers de cache, função serverless
 ├── config/
-│   └── supabase.js       Client Supabase (service_role)
+│   └── supabase.js       Client do banco (service_role) + client de login
 ├── controllers/          authController, orderController, userDataController
 ├── middlewares/          authMiddleware, adminMiddleware
 ├── routes/               auth, orders, userData

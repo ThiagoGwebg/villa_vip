@@ -1,7 +1,6 @@
 const supabase = require('../config/supabase');
 
 const getUserData = async (req, res) => {
-  console.log('[getUserData] user_id:', req.user.id);
 
   const { data, error } = await supabase
     .from('user_data')
@@ -9,8 +8,6 @@ const getUserData = async (req, res) => {
     .eq('user_id', req.user.id)
     .single();
 
-  console.log('[getUserData] data:', JSON.stringify(data));
-  console.log('[getUserData] error:', JSON.stringify(error));
 
   if (error && error.code !== 'PGRST116') {
     return res.status(500).json({ message: error.message, code: error.code });
@@ -25,24 +22,9 @@ const saveUserData = async (req, res) => {
   const cartData = Array.isArray(cart) ? cart : [];
   const wishlistData = Array.isArray(wishlist) ? wishlist : [];
 
-  // Verifica se já existe registro para esse usuário
-  const { data: existing } = await supabase
+  const { error } = await supabase
     .from('user_data')
-    .select('user_id')
-    .eq('user_id', userId)
-    .single();
-
-  let error;
-  if (existing) {
-    ({ error } = await supabase
-      .from('user_data')
-      .update({ cart: cartData, wishlist: wishlistData })
-      .eq('user_id', userId));
-  } else {
-    ({ error } = await supabase
-      .from('user_data')
-      .insert({ user_id: userId, cart: cartData, wishlist: wishlistData }));
-  }
+    .upsert({ user_id: userId, cart: cartData, wishlist: wishlistData }, { onConflict: 'user_id' });
 
   if (error) {
     console.error('saveUserData error:', JSON.stringify(error));

@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { escapeLike } = require('./dbUtil');
 
 /**
  * Gestão de admins da loja.
@@ -37,7 +38,7 @@ async function promote(email) {
   const { data, error } = await supabase
     .from('profiles')
     .update({ admin: true })
-    .ilike('email', normalized)
+    .ilike('email', escapeLike(normalized))
     .select('id, email, nome, admin, created_at')
     .maybeSingle();
   if (error) throw error;
@@ -55,7 +56,7 @@ async function revoke(email) {
   const { data, error } = await supabase
     .from('profiles')
     .update({ admin: false })
-    .ilike('email', normalized)
+    .ilike('email', escapeLike(normalized))
     .select('id, email, nome, admin, created_at')
     .maybeSingle();
   if (error) throw error;

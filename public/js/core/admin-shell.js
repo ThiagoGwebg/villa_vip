@@ -153,6 +153,10 @@
     'estoque.baixo': 'Estoque baixo',
     'pedido.parado': 'Pedido sem movimento',
   };
+  const ALERT_LINKS = {
+    'estoque.baixo': '/admin/loja/estoque',
+    'pedido.parado': '/admin/pedidos?status=enviado',
+  };
   function renderAlertItem(a) {
     const p = a.payload || {};
     let msg = ALERT_LABELS[a.kind] || a.kind;
@@ -163,7 +167,7 @@
     }
     const when = new Date(a.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     return `
-      <li data-id="${a.id}" class="${a.lido_em ? 'is-read' : ''}">
+      <li data-id="${a.id}" data-kind="${VV.escapeHtml(a.kind)}" class="${a.lido_em ? 'is-read' : ''}">
         <button type="button" class="vv-bell-item" data-act="open">
           <strong>${VV.escapeHtml(ALERT_LABELS[a.kind] || a.kind)}</strong>
           <span>${msg}</span>
@@ -222,9 +226,8 @@
       if (!li) return;
       try {
         await VV.authFetch(`/api/admin/alerts/${li.dataset.id}/read`, { method: 'PATCH' });
-        li.classList.add('is-read');
-        await refreshCount();
-      } catch { /* silent */ }
+      } catch { /* segue: abrir o alvo importa mais que marcar como lido */ }
+      window.location.href = ALERT_LINKS[li.dataset.kind] || '/admin';
     });
     markAll.addEventListener('click', async () => {
       try {

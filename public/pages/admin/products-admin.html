@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css">
-  <link rel="stylesheet" href="/css/admin.css">
+  <link rel="stylesheet" href="/css/styles.css?v=10">
+  <link rel="stylesheet" href="/css/admin.css?v=10">
 </head>
 
 <body class="dash">
@@ -32,7 +32,7 @@
           <select class="pe-select" id="catFilter" aria-label="Filtrar por categoria">
             <option value="">Todas as categorias</option>
           </select>
-          <button type="button" class="dash-btn ghost" id="btnExport" title="Exportar catálogo (CSV)">
+          <button type="button" class="dash-btn ghost dark" id="btnExport" title="Exportar catálogo (CSV)">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
               <polyline points="7 10 12 15 17 10"/>
@@ -182,16 +182,17 @@
     </div>
   </div>
 
-  <script src="/js/core/shared.js"></script>
-  <script src="/js/core/partials.js"></script>
-  <script src="/js/core/admin-shell.js"></script>
+  <script src="/js/core/session.js?v=10"></script>
+  <script src="/js/core/shared.js?v=10"></script>
+  <script src="/js/core/partials.js?v=10"></script>
+  <script src="/js/core/admin-shell.js?v=10"></script>
   <script>
     (function boot() {
       const P = VV.partials;
       P.adminTopbar({
         subtitle: "Editor de Produtos",
         actions: [
-          P.actionLink("/admin", "Inteligência", "intelligence", { title: "Painel de inteligência" }),
+          P.actionLink("/admin", "Painel", "intelligence", { title: "Visão geral" }),
           P.actionLink("/", "Catálogo", "catalog", { title: "Catálogo público" }),
           P.actionButton("btnNewProduct", "Novo Produto", "plus", { solid: true }),
         ],
@@ -200,7 +201,7 @@
       VV.adminShell.mount({ active: "produtos" });
     })();
   </script>
-  <script src="/js/admin/products-admin.js"></script>
+  <script src="/js/admin/products-admin.js?v=10"></script>
 </body>
 
 </html>

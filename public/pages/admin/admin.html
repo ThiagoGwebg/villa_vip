@@ -13,8 +13,8 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
-  <link rel="stylesheet" href="/css/styles.css">
-  <link rel="stylesheet" href="/css/admin.css">
+  <link rel="stylesheet" href="/css/styles.css?v=10">
+  <link rel="stylesheet" href="/css/admin.css?v=10">
 </head>
 
 <body class="dash">
@@ -25,12 +25,77 @@
     <div id="dashContent" hidden>
 
       <section class="dash-head">
-        <h1>Visão geral do catálogo</h1>
-        <p>Tudo o que os dados reais do catálogo revelam — sem estimativas, sem simulação.</p>
+        <h1>Visão geral</h1>
+        <p>Vendas do site e do balcão nos últimos 30 dias, e a situação do catálogo.</p>
+      </section>
+
+      <!-- Vendas ------------------------------------------------------- -->
+      <section id="salesSection" hidden aria-label="Vendas dos últimos 30 dias">
+        <div class="stat-grid">
+          <article class="stat">
+            <span class="stat-label">Faturamento</span>
+            <strong id="sFaturamento">—</strong>
+            <span class="stat-sub" id="sFaturamentoSub"></span>
+          </article>
+          <article class="stat">
+            <span class="stat-label">Vendas</span>
+            <strong id="sVendas">—</strong>
+            <span class="stat-sub" id="sVendasSub"></span>
+          </article>
+          <article class="stat">
+            <span class="stat-label">Ticket médio</span>
+            <strong id="sTicket">—</strong>
+            <span class="stat-sub" id="sTicketSub"></span>
+          </article>
+          <article class="stat" data-tone="orange">
+            <span class="stat-label">Pedidos para atender</span>
+            <strong id="sAbertos">—</strong>
+            <span class="stat-sub" id="sAbertosSub"></span>
+          </article>
+        </div>
+
+        <div class="chart-grid sales-grid">
+          <article class="card span-7">
+            <header class="card-h">
+              <h2>Faturamento por dia</h2>
+              <ul class="sales-legend">
+                <li><i class="is-loja"></i>Balcão</li>
+                <li><i class="is-site"></i>Site</li>
+              </ul>
+            </header>
+            <div id="chVendas"></div>
+            <details class="sales-table">
+              <summary>Ver em tabela</summary>
+              <div class="table-scroll">
+                <table class="dash-table" id="tblVendas">
+                  <thead><tr><th>Dia</th><th class="num">Balcão</th><th class="num">Site</th><th class="num">Total</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </details>
+          </article>
+          <article class="card span-5">
+            <header class="card-h">
+              <h2>Últimos pedidos do site</h2>
+              <a class="card-link" href="/admin/pedidos">Ver todos</a>
+            </header>
+            <ul class="recent" id="recentOrders"></ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- Loja física -------------------------------------------------- -->
+      <section class="chart-grid" id="storeSection" hidden>
+        <article class="card span-12 store-card" id="storeCard"></article>
+      </section>
+
+      <section class="dash-head dash-head--sub">
+        <h2>Catálogo</h2>
+        <p>Calculado a partir dos produtos cadastrados.</p>
       </section>
 
       <!-- KPI strip ---------------------------------------------------- -->
-      <section class="kpi-grid" aria-label="Indicadores principais">
+      <section class="kpi-grid" aria-label="Indicadores do catálogo">
         <article class="kpi" data-tone="orange">
           <span class="kpi-ic" aria-hidden="true"><svg viewBox="0 0 24 24">
               <path d="M3 7h18M3 12h18M3 17h18" />
@@ -59,7 +124,7 @@
               <path d="M12 1v22" />
               <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
             </svg></span>
-          <div><b id="kTicket">—</b><small>Ticket médio</small></div>
+          <div><b id="kTicket">—</b><small>Preço médio</small></div>
         </article>
         <article class="kpi">
           <span class="kpi-ic" aria-hidden="true"><svg viewBox="0 0 24 24">
@@ -92,11 +157,6 @@
         </article>
       </section>
 
-      <!-- Loja física -------------------------------------------------- -->
-      <section class="chart-grid" id="storeSection" hidden>
-        <article class="card span-12 store-card" id="storeCard"></article>
-      </section>
-
       <!-- Charts grid -------------------------------------------------- -->
       <section class="chart-grid">
 
@@ -118,8 +178,8 @@
 
         <article class="card span-7">
           <header class="card-h">
-            <h2>Ticket médio por categoria</h2>
-            <span class="card-sub">Preço médio praticado (R$)</span>
+            <h2>Preço médio por categoria</h2>
+            <span class="card-sub">Em R$</span>
           </header>
           <div class="chart" id="chTicket" role="img" aria-label="Preço médio por categoria"></div>
         </article>
@@ -148,7 +208,7 @@
           <div class="chart donut-wrap" id="chTags" role="img" aria-label="Distribuição por etiqueta"></div>
         </article>
 
-        <article class="card span-4">
+        <article class="card span-4 span-wide">
           <header class="card-h">
             <h2>Valor de acervo por categoria</h2>
             <span class="card-sub">Soma de preços (R$)</span>
@@ -231,7 +291,7 @@
 
       <footer class="dash-foot">
         <span id="footStamp"></span>
-        <span>Inteligência de catálogo · desenvolvido pela Sync Services</span>
+        <span>Desenvolvido pela Sync Services</span>
       </footer>
 
     </div>
@@ -240,25 +300,26 @@
   <!-- Tooltip flutuante compartilhado -->
   <div class="dash-tip" id="tip" role="tooltip" hidden></div>
 
-  <script src="/js/core/shared.js"></script>
-  <script src="/js/core/partials.js"></script>
-  <script src="/js/core/admin-shell.js"></script>
+  <script src="/js/core/session.js?v=10"></script>
+  <script src="/js/core/shared.js?v=10"></script>
+  <script src="/js/core/partials.js?v=10"></script>
+  <script src="/js/core/admin-shell.js?v=10"></script>
   <script>
     (function boot() {
       const P = VV.partials;
       P.adminTopbar({
-        subtitle: "Painel de Inteligência · Catálogo",
+        subtitle: "Painel",
         actions: [
           P.actionButton("btnRefresh", "Atualizar", "refresh", { title: "Recarregar dados" }),
           P.actionLink("/admin/produtos", "Produtos", "products", { title: "Editor de produtos" }),
           P.actionLink("/", "Catálogo", "catalog", { title: "Abrir o catálogo público" }),
         ],
       });
-      P.adminStates({ loadingText: "Compilando a inteligência do catálogo…" });
+      P.adminStates({ loadingText: "Carregando o painel…" });
       VV.adminShell.mount({ active: "dashboard" });
     })();
   </script>
-  <script src="/js/admin/admin.js"></script>
+  <script src="/js/admin/admin.js?v=10"></script>
 </body>
 
 </html>
