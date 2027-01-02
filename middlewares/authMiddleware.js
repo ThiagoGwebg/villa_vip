@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { indisponivel, FORA_DO_AR } = require('../services/authStatus');
 
 /**
  * Valida a sessão a partir do access_token do Supabase Auth.
@@ -16,6 +17,9 @@ const authMiddleware = async (req, res, next) => {
 
   try {
     const { data, error } = await supabase.auth.getUser(token);
+
+    // Supabase fora do ar não é sessão inválida: 401 aqui deslogaria todo mundo.
+    if (error && indisponivel(error)) return res.status(503).json(FORA_DO_AR);
 
     if (error || !data?.user) {
       // 401: falha de autenticação (sessão inválida/expirada).

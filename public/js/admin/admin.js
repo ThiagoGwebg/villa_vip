@@ -63,7 +63,9 @@ function setState(s) {
 function render(d) {
   const r = d.resumo;
 
-  // Loja física (Fase 2) — primeiro bloco visual
+  renderSales(d.vendas);
+
+  // Loja física
   renderStoreCard(d.lojas?.[0]);
 
   // KPIs
@@ -83,14 +85,14 @@ function render(d) {
     label: c.nome,
     value: c.qtd,
     text: num(c.qtd),
-    tip: `<b>${c.nome}</b><br>${c.qtd} produto(s)<br>Ticket médio ${brl(c.precoMedio)}<br>${c.emPromocao} em promoção`,
+    tip: `<b>${c.nome}</b><br>${c.qtd} produto(s)<br>Preço médio ${brl(c.precoMedio)}<br>${c.emPromocao} em promoção`,
   })));
 
   barChart($("chMarca"), d.porMarca.map((m) => ({
     label: m.marca,
     value: m.qtd,
     text: num(m.qtd),
-    tip: `<b>${m.marca}</b><br>${m.qtd} produto(s)<br>Ticket médio ${brl(m.precoMedio)}<br>Acervo ${brl(m.valorTotal)}`,
+    tip: `<b>${m.marca}</b><br>${m.qtd} produto(s)<br>Preço médio ${brl(m.precoMedio)}<br>Acervo ${brl(m.valorTotal)}`,
   })));
 
   barChart($("chTicket"), d.porCategoria
@@ -101,7 +103,7 @@ function render(d) {
       value: c.precoMedio,
       text: brl(c.precoMedio),
       cls: "alt",
-      tip: `<b>${c.nome}</b><br>Ticket médio ${brl(c.precoMedio)}<br>${c.qtd} produto(s)`,
+      tip: `<b>${c.nome}</b><br>Preço médio ${brl(c.precoMedio)}<br>${c.qtd} produto(s)`,
     })));
 
   barChart($("chValor"), d.porCategoria
@@ -161,6 +163,92 @@ function render(d) {
     `${num(r.variacoesTamanho)} variações de tamanho`;
 }
 
+/* ---------- Vendas (site + balcão) ------------------------------------ */
+const plural = (n, um, varios) => `${num(n)} ${n === 1 ? um : varios}`;
+const diaCurto = (iso) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+
+/** Selo de variação contra os 30 dias anteriores; vazio sem base de comparação. */
+function variacaoHTML(v) {
+  if (v == null) return "";
+  const sentido = v > 0 ? "up" : v < 0 ? "down" : "flat";
+  const seta = { up: "▲", down: "▼", flat: "=" }[sentido];
+  const texto = Math.abs(v).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  return `<b class="delta is-${sentido}">${seta} ${texto}%</b> vs. 30 dias antes`;
+}
+
+function renderSales(v) {
+  $("salesSection").hidden = !v;
+  if (!v) return;
+  $("sFaturamento").textContent = brl(v.faturamento);
+  $("sFaturamentoSub").innerHTML = variacaoHTML(v.variacao.faturamento);
+  $("sVendas").textContent = num(v.qtd);
+  $("sVendasSub").textContent = `${num(v.qtdLoja)} no balcão · ${num(v.qtdSite)} no site`;
+  $("sTicket").textContent = brl(v.ticketMedio);
+  $("sTicketSub").innerHTML = variacaoHTML(v.variacao.ticketMedio);
+  $("sAbertos").textContent = num(v.emAberto.qtd);
+  $("sAbertosSub").innerHTML = v.emAberto.qtd
+    ? `${brl(v.emAberto.valor)} em aberto · <a href="/admin/pedidos?status=enviado">${plural(v.emAberto.novos, "novo", "novos")}</a>`
+    : "Nenhum pedido esperando";
+
+  salesChart($("chVendas"), v.porDia);
+  $("tblVendas").querySelector("tbody").innerHTML = [...v.porDia].reverse().map((d) => `
+    <tr><td>${diaCurto(d.dia)}</td><td class="num">${brl(d.loja)}</td>
+        <td class="num">${brl(d.site)}</td><td class="num">${brl(d.loja + d.site)}</td></tr>`).join("");
+
+  const STATUS = { enviado: "Novo", em_andamento: "Em andamento", concluido: "Concluído", cancelado: "Cancelado" };
+  $("recentOrders").innerHTML = v.pedidosRecentes.length
+    ? v.pedidosRecentes.map((p) => {
+        const itens = p.itens || [];
+        const resumo = (itens[0]?.nome || "Sem itens") + (itens.length > 1 ? ` +${itens.length - 1}` : "");
+        return `
+        <li>
+          <div>
+            <strong>${VV.escapeHtml(p.user_nome || p.user_email || "Cliente")}</strong>
+            <small>${VV.escapeHtml(resumo)}</small>
+          </div>
+          <div class="recent-right">
+            <b>${brl(p.total)}</b>
+            <span class="vv-status vv-status--${VV.escapeHtml(p.status)}">${VV.escapeHtml(STATUS[p.status] || p.status)}</span>
+          </div>
+        </li>`;
+      }).join("")
+    : `<li class="recent-empty">Os pedidos feitos no site aparecem aqui.</li>`;
+}
+
+/** Arredonda o topo do eixo para 1, 2, 2,5 ou 5 × 10ⁿ. */
+function topoEixo(max) {
+  const base = 10 ** Math.floor(Math.log10(max));
+  return [1, 2, 2.5, 5, 10].map((m) => m * base).find((t) => t >= max);
+}
+
+/** Colunas empilhadas: uma por dia, balcão embaixo e site em cima. */
+function salesChart(host, dias) {
+  const max = Math.max(...dias.map((d) => d.loja + d.site));
+  if (!max) {
+    host.innerHTML = `<p class="store-empty">Ainda não há vendas concluídas nos últimos 30 dias.</p>`;
+    return;
+  }
+  const topo = topoEixo(max);
+  const eixo = (n) => "R$ " + n.toLocaleString("pt-BR");
+  const h = (n) => (n ? `height:${(n / topo) * 100}%` : "display:none");
+  host.innerHTML = `
+    <div class="sales-chart" role="img" aria-label="Faturamento por dia nos últimos 30 dias. Os valores estão na tabela abaixo.">
+      <div class="sales-y"><span>${eixo(topo)}</span><span>${eixo(topo / 2)}</span><span>0</span></div>
+      <div class="sales-plot">
+        ${dias.map((d) => `
+          <div class="sales-col">
+            <i class="is-site" style="${h(d.site)}"></i>
+            <i class="is-loja" style="${h(d.loja)}"></i>
+          </div>`).join("")}
+      </div>
+      <div class="sales-x">${dias.map((d, i) => `<span>${(dias.length - 1 - i) % 7 === 0 ? diaCurto(d.dia) : ""}</span>`).join("")}</div>
+    </div>`;
+  host.querySelectorAll(".sales-col").forEach((col, i) => {
+    const d = dias[i];
+    bindTip(col, `<b>${diaCurto(d.dia)}</b><br>Balcão ${brl(d.loja)}<br>Site ${brl(d.site)}<br>Total ${brl(d.loja + d.site)}`);
+  });
+}
+
 /* ---------- Card "Loja Física" --------------------------------------- */
 function renderStoreCard(loja) {
   if (!loja) { $("storeSection").hidden = true; return; }
@@ -182,12 +270,7 @@ function renderStoreCard(loja) {
   const statusOpen = loja.status?.open;
   const statusLabel = loja.status?.label || "—";
 
-  const fachada = loja.fotoFachada
-    ? `<img class="store-fachada" src="${VV.escapeHtml(loja.fotoFachada)}" alt="Fachada da ${VV.escapeHtml(loja.nome)}">`
-    : `<div class="store-fachada store-fachada--placeholder" aria-hidden="true">
-         <svg viewBox="0 0 24 24"><path d="M3 9 12 2l9 7"/><path d="M5 9v11h14V9"/><path d="M9 20v-6h6v6"/></svg>
-         <span>Sem foto da fachada</span>
-       </div>`;
+  const fachada = `<img class="store-fachada" src="${VV.escapeHtml(loja.fotoFachada || "/assets/fachada.webp")}" alt="Fachada da ${VV.escapeHtml(loja.nome)}">`;
 
   const whatsappHref = loja.whatsapp
     ? `https://wa.me/${loja.whatsapp}` : null;
@@ -200,7 +283,7 @@ function renderStoreCard(loja) {
           <span class="store-top-qty">${num(t.qty)}<small>un</small></span>
         </li>`).join("")}
     </ol>
-  ` : `<p class="store-empty">Sem vendas no balcão nos últimos 30 dias. <a href="/admin/loja">Lançar a primeira →</a></p>`;
+  ` : `<p class="store-empty">Sem vendas no balcão nos últimos 30 dias. <a href="/admin/loja/vendas">Lançar a primeira →</a></p>`;
 
   let acc = 0;
   const donutStops = mix.length
@@ -230,8 +313,8 @@ function renderStoreCard(loja) {
           <h2>${VV.escapeHtml(loja.nome)}</h2>
           <p>${VV.escapeHtml(enderecoCompleto)}</p>
           <div class="store-links">
-            ${loja.mapsUrl ? `<a class="dash-btn ghost" href="${VV.escapeHtml(loja.mapsUrl)}" target="_blank" rel="noopener">Como chegar</a>` : ""}
-            ${whatsappHref ? `<a class="dash-btn ghost" href="${whatsappHref}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
+            ${loja.mapsUrl ? `<a class="dash-btn ghost dark" href="${VV.escapeHtml(loja.mapsUrl)}" target="_blank" rel="noopener">Como chegar</a>` : ""}
+            ${whatsappHref ? `<a class="dash-btn ghost dark" href="${whatsappHref}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
             <a class="dash-btn solid" href="/admin/loja">Gerenciar loja</a>
           </div>
         </div>
@@ -255,9 +338,9 @@ function renderStoreCard(loja) {
             <small>presencial</small>
           </div>
           <div class="store-kpi store-kpi--ruptura">
-            <span class="store-kpi-label">SKUs em ruptura</span>
+            <span class="store-kpi-label">Estoque baixo</span>
             <strong>${num(loja.rupturaCount || 0)}</strong>
-            <small><a href="/admin/loja">Ver estoque →</a></small>
+            <small><a href="/admin/loja/estoque">Ver estoque →</a></small>
           </div>
         </div>
 
@@ -273,7 +356,7 @@ function renderStoreCard(loja) {
           </div>
 
           <div class="store-top-wrap">
-            <span class="store-h">Top SKUs no balcão · 30d</span>
+            <span class="store-h">Mais vendidos no balcão · 30d</span>
             ${topList}
           </div>
         </div>
@@ -290,7 +373,7 @@ function barChart(host, rows) {
     const el = document.createElement("div");
     el.className = "bar-row";
     el.innerHTML = `
-      <span class="bar-label" title="${row.label}">${row.label}</span>
+      <span class="bar-label" title="${VV.escapeHtml(row.label)}">${VV.escapeHtml(row.label)}</span>
       <span class="bar-track">
         <span class="bar-fill ${row.cls || ""}"></span>
         <span class="bar-val">${row.text}</span>
@@ -406,8 +489,8 @@ function tableCaros(rows) {
   $("tblCaros").querySelector("tbody").innerHTML = rows
     .map(
       (p) => `<tr>
-        <td><span class="t-name">${p.nome}</span><span class="t-id">${p.id}</span></td>
-        <td>${p.marca}</td>
+        <td><span class="t-name">${VV.escapeHtml(p.nome)}</span><span class="t-id">${p.id}</span></td>
+        <td>${VV.escapeHtml(p.marca)}</td>
         <td class="num">${brl(p.preco)}</td>
       </tr>`
     )
@@ -418,7 +501,7 @@ function tableDescontos(rows) {
   $("tblDescontos").querySelector("tbody").innerHTML = rows
     .map(
       (p) => `<tr>
-        <td><span class="t-name">${p.nome}</span><span class="t-id">${p.id} · ${p.marca}</span></td>
+        <td><span class="t-name">${VV.escapeHtml(p.nome)}</span><span class="t-id">${p.id} · ${p.marca}</span></td>
         <td class="num"><span class="t-was">${brl(p.precoDe)}</span>${brl(p.preco)}</td>
         <td class="num"><span class="pill disc">-${p.descontoPct}%</span></td>
       </tr>`
@@ -430,7 +513,7 @@ function tableDestaques(rows) {
   $("tblDestaques").querySelector("tbody").innerHTML = rows
     .map(
       (p) => `<tr>
-        <td><span class="t-name">${p.nome}</span><span class="t-id">${p.id}${
+        <td><span class="t-name">${VV.escapeHtml(p.nome)}</span><span class="t-id">${p.id}${
         p.tag ? " · " + p.tag : ""
       }</span></td>
         <td>${p.categoria}</td>

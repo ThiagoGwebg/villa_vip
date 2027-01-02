@@ -159,6 +159,7 @@ select {
   color: #fff;
   font-size: clamp(20px, 4vw, 30px);
   letter-spacing: .06em;
+  white-space: nowrap;
 }
 
 .brand-sub {
@@ -261,7 +262,7 @@ select {
   background-image:
     radial-gradient(110% 130% at 50% -20%, rgba(226, 100, 28, .40), transparent 60%),
     linear-gradient(rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0.65)),
-    url('/assets/villavip_fachada.png');
+    url('/assets/fachada.webp');
   background-size: cover;
   background-position: center;
   color: #fff;
@@ -2834,4 +2835,50 @@ button.sheet-thumb:hover { opacity: .9; transform: translateY(-1px); }
 @media (min-width: 1000px) {
   .grid { grid-template-columns: repeat(4, 1fr); }
   .related-grid { grid-auto-columns: 170px; }
+}
+/* ============================================================================
+   Ajustes de vitrine
+   ========================================================================== */
+/* Desconto do lado esquerdo: à direita ele ficava embaixo do coração. */
+.card .badge-off { left: 9px; right: auto; }
+.card:has(.tag) .badge-off { top: 38px; }
+
+.c-price, .feat-price { flex-wrap: wrap; row-gap: 0; }
+
+.card-skeleton {
+  aspect-ratio: 3 / 5;
+  border-radius: 6px;
+  background: linear-gradient(100deg, #e9dfcd 40%, #f4ecdd 50%, #e9dfcd 60%) 0 0 / 250% 100%;
+  animation: vv-skeleton 1.3s linear infinite;
+}
+@keyframes vv-skeleton { from { background-position: 120% 0; } to { background-position: -40% 0; } }
+.grid-error { grid-column: 1 / -1; padding: 48px 16px; text-align: center; color: var(--ink-soft); }
+.grid-error .btn-ghost { margin: 16px auto 0; width: auto; }
+
+.ci-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.ci-row .ci-price { margin: 0; white-space: nowrap; }
+.ci-qty { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 4px; }
+.ci-qty button { width: 36px; height: 36px; font-size: 17px; color: var(--ink); }
+.ci-qty button:disabled { opacity: .35; cursor: default; }
+.ci-qty span { min-width: 24px; text-align: center; font-size: 14px; font-weight: 600; }
+.ci-open { margin-top: 6px; padding: 4px 0; font-size: 13px; font-weight: 600; color: var(--orange-deep); text-decoration: underline; }
+#btnCheckoutWa:disabled { opacity: .6; }
+
+@media (max-width: 559px) {
+  .header-actions { gap: 0; }
+  .icon-btn { width: 40px; }
+  .btn-login { padding: 8px 12px; margin-left: 4px; }
+  .brand-sub { letter-spacing: .16em; gap: 4px; white-space: nowrap; }
+  .user-name { display: none; }
+  .brand-sub i { display: none; }
+  .brand { gap: 6px; }
+  .brand-mark { width: 32px; }
+
+  /* Duas colunas no celular: metade da rolagem para ver o catálogo. */
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .grid .card-body { padding: 12px; }
+  .grid .c-name { font-size: 14px; }
+  .card .tag { font-size: 9px; padding: 4px 7px; }
+  .card .badge-off { top: 9px; }
+  .card:has(.tag) .badge-off { top: 34px; }
 }

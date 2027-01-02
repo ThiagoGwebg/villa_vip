@@ -6,7 +6,7 @@ const products = require('../services/productsService');
 const adminOrders = require('../services/adminOrdersService');
 const vendas = require('../services/vendasPresenciaisService');
 const estoque = require('../services/estoqueService');
-const { toCSV, sendCSV } = require('../services/exportService');
+const { toCSV, sendCSV, decimal, dataHora } = require('../services/exportService');
 
 router.use(authMiddleware, adminMiddleware);
 
@@ -19,10 +19,10 @@ router.get('/produtos.csv', async (_req, res) => {
       { header: 'Nome',       get: (r) => r.nome },
       { header: 'Categoria',  get: (r) => r.categoria },
       { header: 'Marca',      get: (r) => r.marca },
-      { header: 'Preço',      get: (r) => r.preco?.toFixed(2) ?? '' },
-      { header: 'Preço De',   get: (r) => r.precoDe == null ? '' : r.precoDe.toFixed(2) },
+      { header: 'Preço',      get: (r) => decimal(r.preco) },
+      { header: 'Preço De',   get: (r) => decimal(r.precoDe) },
       { header: 'Desconto %', get: (r) => r.precoDe && r.precoDe > r.preco
-            ? (((r.precoDe - r.preco) / r.precoDe) * 100).toFixed(1) : '' },
+            ? decimal(((r.precoDe - r.preco) / r.precoDe) * 100, 1) : '' },
       { header: 'Tag',        get: (r) => r.tag || '' },
       { header: 'Destaque',   get: (r) => r.destaque ? 'sim' : 'não' },
       { header: 'Tamanhos',   get: (r) => (r.tamanhos || []).join('|') },
@@ -49,13 +49,13 @@ router.get('/pedidos.csv', async (req, res) => {
     });
     const csv = toCSV([
       { header: 'ID',           get: (r) => r.id },
-      { header: 'Quando',       get: (r) => r.created_at },
+      { header: 'Quando',       get: (r) => dataHora(r.created_at) },
       { header: 'Cliente',      get: (r) => r.user_nome || '' },
       { header: 'E-mail',       get: (r) => r.user_email || '' },
       { header: 'Itens',        get: (r) => (r.itens || []).length },
       { header: 'Resumo',       get: (r) => (r.itens || [])
             .map((i) => `${i.qty}x ${i.nome}${i.size ? ' ('+i.size+')' : ''}`).join(' | ') },
-      { header: 'Total',        get: (r) => Number(r.total || 0).toFixed(2) },
+      { header: 'Total',        get: (r) => decimal(r.total || 0) },
       { header: 'Status',       get: (r) => r.status },
     ], pedidos);
     sendCSV(res, 'pedidos', csv);
@@ -78,16 +78,16 @@ router.get('/vendas-presenciais.csv', async (req, res) => {
     });
     const csv = toCSV([
       { header: 'ID',            get: (r) => r.id },
-      { header: 'Quando',        get: (r) => r.createdAt },
+      { header: 'Quando',        get: (r) => dataHora(r.createdAt) },
       { header: 'Loja ID',       get: (r) => r.storeId },
       { header: 'Vendedor',      get: (r) => r.vendedorNome || '' },
       { header: 'Cliente',       get: (r) => r.clienteNome || '' },
       { header: 'Telefone',      get: (r) => r.clienteTelefone || '' },
       { header: 'Itens',         get: (r) => (r.itens || [])
-            .map((i) => `${i.qty}x ${i.nome}${i.size ? ' ('+i.size+')' : ''} @ ${Number(i.preco_unit||0).toFixed(2)}`).join(' | ') },
-      { header: 'Subtotal',      get: (r) => r.subtotal.toFixed(2) },
-      { header: 'Desconto',      get: (r) => r.desconto.toFixed(2) },
-      { header: 'Total',         get: (r) => r.total.toFixed(2) },
+            .map((i) => `${i.qty}x ${i.nome}${i.size ? ' ('+i.size+')' : ''} @ ${decimal(i.preco_unit || 0)}`).join(' | ') },
+      { header: 'Subtotal',      get: (r) => decimal(r.subtotal) },
+      { header: 'Desconto',      get: (r) => decimal(r.desconto) },
+      { header: 'Total',         get: (r) => decimal(r.total) },
       { header: 'Pagamento',     get: (r) => r.pagamento },
       { header: 'Observação',    get: (r) => r.observacao || '' },
     ], items);
@@ -118,7 +118,7 @@ router.get('/ruptura.csv', async (req, res) => {
       { header: 'Quantidade',   get: (r) => r.quantidade },
       { header: 'Mínimo',       get: (r) => r.minimo },
       { header: 'Diferença',    get: (r) => r.quantidade - r.minimo },
-      { header: 'Atualizado',   get: (r) => r.atualizadoEm },
+      { header: 'Atualizado',   get: (r) => dataHora(r.atualizadoEm) },
     ], items);
     sendCSV(res, 'ruptura', csv);
   } catch (err) {

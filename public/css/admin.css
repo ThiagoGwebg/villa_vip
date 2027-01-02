@@ -1104,6 +1104,9 @@
 
 .pe-field input[type="text"],
 .pe-field input[type="number"],
+.pe-field input[type="email"],
+.pe-field input[type="url"],
+.pe-field input[type="tel"],
 .pe-field textarea,
 .pe-field select {
   height: 42px;
@@ -1627,7 +1630,6 @@
 /* ============================================================================
    Sidebar do admin (injetada por admin-shell.js)
    ========================================================================== */
-.vv-with-side .dash-main { padding-left: 0; }
 @media (min-width: 1081px) {
   .vv-with-side { padding-left: 240px; }
 }
@@ -1692,7 +1694,7 @@
 .vv-bell-panel {
   position: absolute;
   top: 64px;
-  right: 14px;
+  left: 14px;
   width: 320px;
   max-height: 480px;
   background: #1f160d;
@@ -2532,3 +2534,229 @@
   /* Tabela admin: mantém scroll mas remove min-width agressivo */
   .pe-table { min-width: 720px; }
 }
+
+/* ============================================================================
+   Vendas no topo do painel
+   ========================================================================== */
+.dash {
+  --ds-serie-loja: #e2641c;
+  --ds-serie-site: #2f6ea5;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.stat {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-line);
+  border-radius: var(--ds-r);
+  box-shadow: var(--ds-shadow);
+  padding: 20px;
+  min-width: 0;
+}
+.stat-label {
+  display: block;
+  font: 500 13px/1.3 "Inter", sans-serif;
+  color: var(--ds-muted);
+}
+.stat strong {
+  display: block;
+  margin: 8px 0 6px;
+  font: 600 clamp(22px, 2.3vw, 30px)/1.1 "Inter", sans-serif;
+  letter-spacing: -.01em;
+  color: var(--ds-ink);
+  white-space: nowrap;
+}
+.stat-sub { display: block; min-height: 18px; font-size: 12px; line-height: 1.5; color: var(--ds-muted); }
+.stat-sub a { color: var(--ds-orange-deep); font-weight: 600; text-decoration: underline; }
+.stat[data-tone="orange"] { border-color: var(--ds-orange); }
+.delta { font-weight: 600; }
+.delta.is-up   { color: #2e7d50; }
+.delta.is-down { color: #8a2b22; }
+
+.card-link { font-size: 13px; font-weight: 600; color: var(--ds-orange-deep); text-decoration: underline; }
+.dash-head--sub { margin-top: var(--ds-space-lg); }
+.dash-head--sub h2 {
+  font-family: "Anton", sans-serif;
+  font-weight: 400;
+  font-size: clamp(22px, 3vw, 28px);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--ds-ink);
+}
+
+.sales-legend { display: flex; gap: 16px; list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--ds-muted); }
+.sales-legend li { display: flex; align-items: center; gap: 6px; }
+.sales-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.sales-legend .is-loja, .sales-col .is-loja { background: var(--ds-serie-loja); }
+.sales-legend .is-site, .sales-col .is-site { background: var(--ds-serie-site); }
+
+.sales-chart {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: 220px auto;
+  column-gap: 10px;
+}
+.sales-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: -7px 0;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ds-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.sales-plot {
+  display: flex;
+  border-bottom: 1px solid var(--ds-line-strong);
+  background:
+    linear-gradient(var(--ds-line), var(--ds-line)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--ds-line), var(--ds-line)) 0 50% / 100% 1px no-repeat;
+}
+.sales-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+}
+.sales-col:hover { background: rgba(42, 29, 16, .06); }
+.sales-col i { width: calc(100% - 4px); max-width: 24px; min-height: 2px; flex: none; }
+/* Só a ponta de cima da coluna é arredondada. */
+.sales-col i.is-site,
+.sales-col i.is-site[style*="none"] + .is-loja { border-radius: 4px 4px 0 0; }
+.sales-x { grid-column: 2; display: flex; padding-top: 8px; font-size: 11px; color: var(--ds-muted); }
+.sales-x span { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
+.sales-x span:last-child { justify-content: flex-end; }
+.sales-table { margin-top: 16px; font-size: 13px; color: var(--ds-muted); }
+.sales-table summary { cursor: pointer; width: max-content; }
+.sales-table .table-scroll { max-height: 260px; overflow: auto; margin-top: 10px; }
+
+.recent { list-style: none; margin: 0; padding: 0; }
+.recent li {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--ds-line);
+}
+.recent li:first-child { border-top: 0; padding-top: 0; }
+.recent li > div { min-width: 0; }
+.recent strong, .recent small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent strong { font-size: 14px; color: var(--ds-ink); }
+.recent small { margin-top: 3px; font-size: 12px; color: var(--ds-muted); }
+.recent .recent-right { flex: none; text-align: right; }
+.recent-right b { display: block; margin-bottom: 5px; font-size: 14px; color: var(--ds-ink); }
+.recent-empty { color: var(--ds-muted); font-size: 13px; }
+
+/* ============================================================================
+   Ajustes de layout (ficam por último: corrigem regras acima)
+   ========================================================================== */
+.vv-status { white-space: nowrap; }
+.pe-ref { white-space: nowrap; }
+.dash-table th { white-space: nowrap; }
+.store-links .dash-btn { min-height: 40px; }
+.pe-table th { padding: 14px 12px; }
+.store-donut { width: 132px; height: 132px; }
+.store-donut::after { inset: 20px; }
+.store-donut-center b { font: 600 13px/1 "Inter", sans-serif; letter-spacing: 0; }
+.dash select[hidden] { display: none; }
+.vv-hours { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
+
+/* Com a barra lateral à vista, marca, usuário e Sair já estão nela. */
+@media (min-width: 1081px) {
+  .vv-with-side .dash-top-wrap { max-width: none; }
+  .vv-with-side .dash-longhorn,
+  .vv-with-side .dash-brand strong,
+  .vv-with-side .dash-user,
+  .vv-with-side .dash-top #btnLogout { display: none; }
+  .vv-with-side .dash-brand small { margin: 0; font-size: 12px; color: #cdb893; }
+
+  /* Loja: foto compacta ao lado dos números, em vez de ocupar a tela toda. */
+  .store-card-grid { grid-template-columns: minmax(240px, 30%) 1fr; }
+  .store-fachada { aspect-ratio: 16 / 10; }
+}
+
+@media (min-width: 1081px) and (max-width: 1440px) {
+  /* 2 colunas: o terceiro cartão da fila ocupa a linha inteira. */
+  .chart-grid .span-wide { grid-column: span 12; }
+  .dash-top-actions .dash-btn span { display: inline; }
+  .dash-top-actions .dash-btn { padding: 0 16px; }
+  .table-grid .span-4 { grid-column: span 6; }
+  .table-grid .span-4:last-child { grid-column: span 12; }
+  .sales-grid .span-7 { grid-column: span 7; }
+  .sales-grid .span-5 { grid-column: span 5; }
+}
+
+@media (max-width: 1080px) {
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  .vv-with-side .dash-top-wrap { flex-wrap: nowrap; }
+  .vv-with-side .dash-user,
+  .vv-with-side .dash-top #btnLogout { display: none; }
+}
+
+@media (max-width: 720px) {
+  .stat { padding: 16px 14px; }
+  .stat strong { font-size: clamp(18px, 5.4vw, 22px); }
+  .kpi-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .kpi { padding: 16px 14px; }
+  .kpi-ic { display: none; }
+  .kpi b { font-size: 20px; }
+  .vv-with-side .dash-top-wrap { padding: 10px 14px 10px 64px; gap: 10px; }
+  .dash-longhorn { display: none; }
+  .dash-top-actions { flex-wrap: nowrap; gap: 8px; min-width: 0; }
+  .dash-top-actions .dash-btn { min-height: 40px; }
+  .dash-main { padding: 24px 16px 48px; }
+  .card { padding: 18px 16px; }
+  .sales-chart { grid-template-rows: 180px auto; }
+  .sales-col i { width: calc(100% - 2px); }
+  .store-kpi-row { grid-template-columns: 1fr 1fr; }
+  .pe-toolbar .pe-search { flex: 1 1 100%; }
+  /* Botões de página e de cartão mantêm o texto; só a barra do topo usa ícone. */
+  .dash-main .dash-btn span { display: inline; }
+}
+
+/* Tabelas do painel no celular: cada linha vira um cartão, sem rolagem lateral. */
+@media (max-width: 720px) {
+  .pe-table-wrap { background: none; border: 0; box-shadow: none; overflow: visible; }
+  .pe-table-wrap .table-scroll { overflow: visible; }
+  .pe-table-wrap .pe-table { min-width: 0; display: block; }
+  .pe-table-wrap .pe-table thead { display: none; }
+  .pe-table-wrap .pe-table tbody { display: grid; gap: 12px; }
+  .pe-table-wrap .pe-table tr {
+    display: block;
+    padding: 6px 16px;
+    background: var(--ds-surface);
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ds-r);
+  }
+  .pe-table-wrap .pe-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    padding: 9px 0;
+    border: 0;
+    text-align: right;
+  }
+  .pe-table-wrap .pe-table td::before {
+    content: attr(data-label);
+    font-size: 12px;
+    color: var(--ds-muted);
+  }
+  .pe-table-wrap .pe-table td .t-id { flex-basis: 100%; }
+  .pe-table-wrap .pe-table td.pe-actions { justify-content: flex-end; padding: 10px 0; border-top: 1px solid var(--ds-line); }
+  .pe-table-wrap .pe-table td.pe-actions::before { display: none; }
+  .pe-table-wrap .pe-table .pe-act { min-height: 40px; }
+}
+
+/* Em coluna (.pe-field), flex: 1 esmagava a altura da busca no celular. */
+.pe-field .pe-search { flex: none; }

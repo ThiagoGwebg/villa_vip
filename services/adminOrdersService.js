@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { containsFilter, fetchAll } = require('./dbUtil');
 
 const ORDER_STATUSES = ['enviado', 'em_andamento', 'concluido', 'cancelado'];
 
@@ -11,11 +12,7 @@ const ORDER_STATUSES = ['enviado', 'em_andamento', 'concluido', 'cancelado'];
  */
 function buildSearchFilter(q) {
   const text = String(q).trim();
-  // Escapa os curingas do LIKE e depois o valor entre aspas do PostgREST:
-  // sem as aspas, vírgula ou parêntese na busca quebraria o filtro.
-  const like = `%${text.replace(/[\\%_]/g, '\\$&')}%`;
-  const quoted = `"${like.replace(/[\\"]/g, '\\$&')}"`;
-  const filters = [`user_email.ilike.${quoted}`, `user_nome.ilike.${quoted}`];
+  const filters = containsFilter(['user_email', 'user_nome'], text);
 
   const hex = text.replace(/^#/, '').replace(/-/g, '').toLowerCase();
   if (/^[0-9a-f]{4,32}$/.test(hex)) {
@@ -77,12 +74,14 @@ async function updateStatus(id, status) {
 /** Agregados por status nos últimos N dias. */
 async function statsByStatus(days = 30) {
   const cutoff = new Date(Date.now() - days * 86400_000).toISOString();
-  const { data, error } = await supabase
-    .from('pedidos')
-    .select('status, total, created_at')
-    .gte('created_at', cutoff);
-
-  if (error) {
+  let data;
+  try {
+    data = await fetchAll(() => supabase
+      .from('pedidos')
+      .select('status, total, created_at')
+      .gte('created_at', cutoff)
+      .order('created_at').order('id'));
+  } catch (error) {
     console.error('[admin/orders] stats error:', error);
     throw new Error('Não foi possível calcular estatísticas');
   }

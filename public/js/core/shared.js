@@ -29,10 +29,7 @@
   };
 
   VV.logout = (opts = {}) => {
-    try {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-    } catch { /* ignore */ }
+    VVSession.limpar();
     const to = opts.to || (opts.silent ? null : "/login");
     if (to) window.location.replace(to);
   };
@@ -56,21 +53,17 @@
   };
 
   /* ---------- Fetch autenticado ---------------------------------------
-     Adiciona Authorization automaticamente. Em 401, encerra a sessão.
+     Adiciona Authorization e renova a sessão vencida. Se não der, encerra.
      Em 403, dispara callback opcional (a página decide o que mostrar).
      ------------------------------------------------------------------- */
   VV.authFetch = async (url, opts = {}) => {
-    const token = VV.token();
-    const headers = {
-      ...(opts.headers || {}),
-      Authorization: "Bearer " + (token || ""),
-    };
+    const headers = { ...(opts.headers || {}) };
     // Só seta Content-Type se houver body JSON e o caller não tiver setado.
     if (opts.body && !(opts.body instanceof FormData) && !headers["Content-Type"]) {
       headers["Content-Type"] = "application/json";
     }
-    const res = await fetch(url, { ...opts, headers });
-    if (res.status === 401) {
+    const res = await VVSession.fetch(url, { ...opts, headers });
+    if (!res) {
       VV.logout({ to: "/login" });
       throw new Error("Sessão expirada");
     }
@@ -196,10 +189,8 @@
      ------------------------------------------------------------------- */
   VV.downloadFile = async (url, fallbackName = 'download') => {
     try {
-      const res = await fetch(url, {
-        headers: { Authorization: 'Bearer ' + (VV.token() || '') },
-      });
-      if (res.status === 401) { VV.logout(); return; }
+      const res = await VVSession.fetch(url);
+      if (!res) { VV.logout(); return; }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         VV.toast(data.message || 'Erro ao gerar arquivo.', { kind: 'error' });

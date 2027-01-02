@@ -39,7 +39,12 @@ const supabaseFalso = http.createServer(async (req, res) => {
 
   // signUp devolve sessão quando a confirmação de e-mail está desligada.
   if (pathname === '/auth/v1/token' || pathname === '/auth/v1/signup') {
-    return responder(200, sessao(JSON.parse(corpo).email));
+    const { email, refresh_token: renovacao } = JSON.parse(corpo);
+    if (renovacao === 'fora-do-ar') return responder(500, {});
+    if (renovacao && !renovacao.startsWith('refresh-')) {
+      return responder(400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
+    }
+    return responder(200, sessao(email || renovacao.replace('refresh-', '')));
   }
   if (pathname === '/auth/v1/user') {
     return responder(200, usuario(authorization.replace('Bearer token-', '')));
@@ -138,4 +143,24 @@ test('editar o perfil após um login usa a service_role na Admin API', async () 
   });
   assert.equal(res.status, 200);
   conferirServiceRole(`/auth/v1/admin/users/${ID}`, '/rest/v1/profiles');
+});
+
+test('renovar a sessão devolve token novo sem trocar a credencial do banco', async () => {
+  const res = await chamar('POST', '/api/auth/refresh', {
+    corpo: { refreshToken: 'refresh-dona@teste.com' },
+  });
+  assert.equal(res.status, 200);
+  const nova = await res.json();
+  assert.equal(nova.token, 'token-dona@teste.com');
+  assert.equal(nova.refreshToken, 'refresh-dona@teste.com');
+
+  await chamar('GET', '/api/user-data', { token: nova.token });
+  conferirServiceRole('/rest/v1/user_data');
+});
+
+test('sessão revogada pede login; Supabase fora do ar não desloga', async () => {
+  const renovar = (refreshToken) =>
+    chamar('POST', '/api/auth/refresh', { corpo: { refreshToken } });
+  assert.equal((await renovar('revogado')).status, 401);
+  assert.equal((await renovar('fora-do-ar')).status, 503);
 });

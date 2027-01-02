@@ -65,6 +65,21 @@
     if (initial) initial.textContent = u.nome.trim().charAt(0).toUpperCase() || 'V';
   }
 
+  /**
+   * No celular cada linha de tabela vira um cartão (admin.css). Como o
+   * cabeçalho some, a célula leva o nome da coluna em data-label.
+   */
+  function labelCells() {
+    document.querySelectorAll('.pe-table-wrap .pe-table').forEach((table) => {
+      const heads = [...table.tHead.rows[0].cells].map((th) => th.textContent.trim());
+      const body = table.tBodies[0];
+      const apply = () => [...body.rows].forEach((tr) =>
+        [...tr.cells].forEach((td, i) => { td.dataset.label = heads[i] || ''; }));
+      new MutationObserver(apply).observe(body, { childList: true });
+      apply();
+    });
+  }
+
   VV.partials = {
     ICONS,
     svg,
@@ -108,6 +123,7 @@
         </header>`;
       main.insertAdjacentHTML('beforebegin', html);
       fillUser();
+      labelCells();
     },
 
     /**

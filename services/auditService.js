@@ -1,4 +1,5 @@
 const supabase = require('../config/supabase');
+const { escapeLike } = require('./dbUtil');
 
 /**
  * Registra um evento de auditoria. Best-effort: nunca derruba a request
@@ -6,7 +7,7 @@ const supabase = require('../config/supabase');
  */
 async function log({ actor, action, targetType, targetId, diff, req }) {
   try {
-    await supabase.from('audit_log').insert({
+    const { error } = await supabase.from('audit_log').insert({
       actor_id: actor?.id || null,
       actor_email: actor?.email || null,
       action,
@@ -16,6 +17,7 @@ async function log({ actor, action, targetType, targetId, diff, req }) {
       ip: req?.ip || null,
       user_agent: (req?.headers?.['user-agent'] || '').slice(0, 500) || null,
     });
+    if (error) throw error;
   } catch (err) {
     console.error('[audit] falha ao registrar:', err.message);
   }
@@ -28,9 +30,9 @@ async function list({ actorEmail, targetType, action, limit = 30, offset = 0 } =
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
 
-  if (actorEmail) query = query.ilike('actor_email', `%${actorEmail}%`);
+  if (actorEmail) query = query.ilike('actor_email', `%${escapeLike(actorEmail)}%`);
   if (targetType) query = query.eq('target_type', targetType);
-  if (action)     query = query.ilike('action', `%${action}%`);
+  if (action)     query = query.ilike('action', `%${escapeLike(action)}%`);
 
   const { data, error, count } = await query;
   if (error) throw error;

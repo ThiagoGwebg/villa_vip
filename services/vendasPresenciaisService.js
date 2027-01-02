@@ -1,4 +1,6 @@
 const supabase = require('../config/supabase');
+const { fetchAll } = require('./dbUtil');
+const { inicioDoDiaSP } = require('./dataBrasil');
 
 const PAGAMENTOS = ['dinheiro', 'pix', 'credito', 'debito', 'crediario', 'outro'];
 
@@ -42,8 +44,18 @@ async function create(payload, actor) {
   }
 
   const itens = sanitizeItens(payload.itens);
+  if (itens.some((i) => !Number.isFinite(i.preco_unit) || i.preco_unit < 0)) {
+    const err = new Error('Há item com preço inválido.');
+    err.code = 'INVALID_ITEMS';
+    throw err;
+  }
   const subtotal = itens.reduce((s, i) => s + i.preco_unit * i.qty, 0);
-  const desconto = Math.max(0, Number(payload.desconto || 0));
+  const desconto = Math.max(0, Number(payload.desconto) || 0);
+  if (desconto > subtotal) {
+    const err = new Error('O desconto não pode ser maior que o subtotal.');
+    err.code = 'INVALID_ITEMS';
+    throw err;
+  }
   const total = Math.max(0, Math.round((subtotal - desconto) * 100) / 100);
 
   const row = {
@@ -106,16 +118,15 @@ async function list({
 async function summary({ storeId, days = 30 } = {}) {
   if (!storeId) return null;
   const cutoff = new Date(Date.now() - days * 86400_000).toISOString();
-  const startDay = new Date(); startDay.setHours(0, 0, 0, 0);
+  const startDay = inicioDoDiaSP();
 
-  const { data, error } = await supabase
+  const rows = await fetchAll(() => supabase
     .from('vendas_presenciais')
     .select('total, pagamento, created_at, itens')
     .eq('store_id', storeId)
-    .gte('created_at', cutoff);
-  if (error) throw error;
+    .gte('created_at', cutoff)
+    .order('created_at').order('id'));
 
-  const rows = data || [];
   const totalPeriodo = rows.reduce((s, r) => s + Number(r.total || 0), 0);
   const totalHoje    = rows
     .filter((r) => new Date(r.created_at) >= startDay)
@@ -149,15 +160,15 @@ async function summary({ storeId, days = 30 } = {}) {
 async function topProducts({ storeId, days = 30, limit = 5 } = {}) {
   if (!storeId) return [];
   const cutoff = new Date(Date.now() - days * 86400_000).toISOString();
-  const { data, error } = await supabase
+  const rows = await fetchAll(() => supabase
     .from('vendas_presenciais')
     .select('itens')
     .eq('store_id', storeId)
-    .gte('created_at', cutoff);
-  if (error) throw error;
+    .gte('created_at', cutoff)
+    .order('created_at').order('id'));
 
   const counter = new Map();
-  for (const venda of data || []) {
+  for (const venda of rows) {
     for (const item of (venda.itens || [])) {
       const id = item.product_id;
       if (!id) continue;

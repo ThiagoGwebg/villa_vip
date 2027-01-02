@@ -8,7 +8,7 @@
   background-image:
     radial-gradient(110% 130% at 50% -20%, rgba(226, 100, 28, .40), transparent 60%),
     linear-gradient(rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.75)),
-    url('/assets/villavip_fachada.png');
+    url('/assets/fachada.webp');
   background-size: cover;
   background-position: center;
 

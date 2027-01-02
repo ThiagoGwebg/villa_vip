@@ -34,13 +34,14 @@ const vendasService = require('./services/vendasPresenciaisService');
 const authMiddleware = require('./middlewares/authMiddleware');
 const adminMiddleware = require('./middlewares/adminMiddleware');
 const {
-  loginLimiter,
   writeLimiter,
   uploadLimiter,
   analyticsLimiter,
 } = require('./middlewares/rateLimits');
 const auditAction = require('./middlewares/auditMiddleware');
+const salesService = require('./services/salesService');
 const products = require('./services/productsService');
+const { paginaDoProduto } = require('./services/sharePreview');
 const { uploadProductImage } = require('./services/storageService');
 
 const app = express();
@@ -72,10 +73,19 @@ function normalize(str) {
     .trim();
 }
 
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+  });
+  next();
+});
 app.use(express.json());
 // Confia no proxy da Vercel para que rate-limit veja o IP real do cliente.
 app.set('trust proxy', 1);
-app.use('/api/auth', loginLimiter, authRoutes);
+app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/user-data', userDataRoutes);
 app.use('/api/admin/orders', adminOrdersRoutes);
@@ -86,6 +96,24 @@ app.use('/api/admin/reports', adminReportsRoutes);
 app.use('/api/admin/audit', adminAuditRoutes);
 app.use('/api/admin/alerts', adminAlertsRoutes);
 app.use('/api/admin/users', adminUsersRoutes);
+
+/**
+ * Link de produto (/p/BT-101): mesma vitrine, com título, preço e foto do
+ * produto nas metatags, que é o que o WhatsApp mostra ao receber o link.
+ * Qualquer falha cai na vitrine normal. A rota é própria, e não /?p=, porque a
+ * Vercel entrega public/index.html direto em / sem passar por aqui.
+ */
+app.get('/p/:id', async (req, res, next) => {
+  try {
+    const produto = await products.getById(req.params.id);
+    if (!produto) return next();
+    res.type('html').set('Cache-Control', 'no-cache');
+    res.send(paginaDoProduto(produto, `${req.protocol}://${req.get('host')}`, storeData));
+  } catch (err) {
+    console.error('[share] error:', err);
+    next();
+  }
+});
 
 // Em produção (Vercel) os assets passam por aqui também — vercel.json
 // roteia todas as requisições para esta função; o Cache-Control abaixo
@@ -345,11 +373,19 @@ async function buildAnalytics() {
       tag: p.tag,
     }));
 
-  const lojas = await buildLojasBlock();
+  const [lojas, vendas] = await Promise.all([
+    buildLojasBlock(),
+    // Sem as tabelas de venda o painel ainda mostra o catálogo.
+    salesService.overview({ days: 30 }).catch((err) => {
+      console.error('[analytics/vendas] falhou:', err);
+      return null;
+    }),
+  ]);
 
   return {
     loja: store.nome,
     lojas,
+    vendas,
     geradoEm: new Date().toISOString(),
     resumo: {
       totalProdutos: produtos.length,
@@ -450,6 +486,18 @@ app.get('/api/admin/products', authMiddleware, adminMiddleware, async (req, res)
   }
 });
 
+/** Sugere a próxima referência livre ao cadastrar um produto. */
+app.get('/api/admin/products/next-id', authMiddleware, adminMiddleware, async (req, res) => {
+  const prefix = String(req.query.prefix || '');
+  if (!/^[A-Z]{2}$/.test(prefix)) return res.status(400).json({ message: 'Prefixo inválido.' });
+  try {
+    res.json({ id: await products.nextId(prefix) });
+  } catch (err) {
+    console.error('[admin/products] next-id error:', err);
+    res.status(500).json({ message: 'Erro ao sugerir referência' });
+  }
+});
+
 app.post('/api/admin/products', authMiddleware, adminMiddleware, writeLimiter,
   auditAction('product.create', 'product', (req) => req.body?.id),
   async (req, res) => {
@@ -459,6 +507,8 @@ app.post('/api/admin/products', authMiddleware, adminMiddleware, writeLimiter,
       .status(400)
       .json({ message: 'Campos obrigatórios: id, nome, categoria, marca, preco' });
   }
+  const invalido = products.validate(p);
+  if (invalido) return res.status(400).json({ message: invalido });
   try {
     if (await products.exists(String(p.id).trim())) {
       return res.status(409).json({ message: 'Já existe um produto com esse ID.' });
@@ -480,6 +530,8 @@ app.put('/api/admin/products/:id', authMiddleware, adminMiddleware, writeLimiter
       .status(400)
       .json({ message: 'Campos obrigatórios: nome, categoria, marca, preco' });
   }
+  const invalido = products.validate(p);
+  if (invalido) return res.status(400).json({ message: invalido });
   try {
     const atualizado = await products.update(req.params.id, p);
     if (!atualizado) return res.status(404).json({ message: 'Produto não encontrado.' });
@@ -542,9 +594,24 @@ app.get(['/admin/equipe'], (_req, res) => {
   res.sendFile(path.join(ADMIN_DIR, 'equipe-admin.html'));
 });
 
+app.use('/api', (_req, res) => res.status(404).json({ message: 'Rota não encontrada.' }));
+
 // SPA fallback — qualquer rota não-API entrega o catálogo.
 app.get('*', (_req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'index.html'));
+});
+
+// Último recurso: o front sempre espera JSON da API, inclusive em erro.
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ message: 'A imagem passa de 8 MB. Escolha uma menor.' });
+  }
+  const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error('[server] error:', err);
+  res.status(status).json({
+    message: status === 500 ? 'Erro no servidor' : 'Requisição inválida.',
+  });
 });
 
 // Listener apenas quando rodado diretamente (npm start / npm run dev).

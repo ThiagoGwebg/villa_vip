@@ -1,4 +1,8 @@
 const supabase = require('../config/supabase');
+const { fetchAll } = require('./dbUtil');
+
+const normalizar = (t) =>
+  String(t || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 
 /**
  * Estoque por (product_id, store_id). Lê os dados de produto via JOIN
@@ -24,6 +28,14 @@ const DB_TO_API = (row) => ({
   } : null,
 });
 
+/**
+ * Lista o estoque da loja, incluindo produtos do catálogo que ainda não têm
+ * quantidade lançada (`cadastrado: false`): sem eles, não haveria por onde dar
+ * entrada no estoque de um produto novo.
+ *
+ * O filtro roda aqui, e não no banco, porque o PostgREST não compara duas
+ * colunas (quantidade <= minimo) e a paginação precisa vir depois do filtro.
+ */
 async function list({
   storeId,
   lowOnly = false,
@@ -33,34 +45,34 @@ async function list({
 } = {}) {
   if (!storeId) throw new Error('storeId obrigatório');
 
-  let query = supabase
-    .from('estoque')
-    .select(`product_id, store_id, quantidade, minimo, atualizado_em,
-             products!inner(${PRODUCT_FIELDS})`, { count: 'exact' })
-    .eq('store_id', storeId)
-    .order('atualizado_em', { ascending: false })
-    .range(offset, offset + limit - 1);
+  const [produtos, linhas] = await Promise.all([
+    fetchAll(() => supabase
+      .from('products').select(`id, ${PRODUCT_FIELDS}`).order('nome').order('id')),
+    fetchAll(() => supabase
+      .from('estoque').select('product_id, store_id, quantidade, minimo, atualizado_em')
+      .eq('store_id', storeId).order('product_id')),
+  ]);
+  const porProduto = new Map(linhas.map((l) => [l.product_id, l]));
 
-  if (q && q.trim()) {
-    const term = `%${q.trim()}%`;
-    // Filtra pelo nome/ID do produto via embed
-    query = query.or(
-      `nome.ilike.${term},id.ilike.${term},marca.ilike.${term}`,
-      { foreignTable: 'products' }
-    );
+  let items = produtos.map((p) => {
+    const linha = porProduto.get(p.id);
+    return {
+      ...DB_TO_API({
+        product_id: p.id, store_id: storeId, quantidade: 0, minimo: 0,
+        atualizado_em: null, ...linha, products: p,
+      }),
+      cadastrado: !!linha,
+    };
+  });
+
+  if (lowOnly) items = items.filter((i) => i.cadastrado && i.quantidade <= i.minimo);
+  const termo = normalizar(q);
+  if (termo) {
+    items = items.filter((i) =>
+      [i.productId, i.produto.nome, i.produto.marca].some((v) => normalizar(v).includes(termo)));
   }
 
-  const { data, error, count } = await query;
-  if (error) throw error;
-
-  let items = (data || []).map(DB_TO_API);
-  if (lowOnly) items = items.filter((it) => it.quantidade <= it.minimo);
-
-  return {
-    total: lowOnly ? items.length : (count ?? items.length),
-    limit, offset,
-    items,
-  };
+  return { total: items.length, limit, offset, items: items.slice(offset, offset + limit) };
 }
 
 async function listLow(storeId, max = 5) {
@@ -107,12 +119,12 @@ async function upsert({ productId, storeId, quantidade, minimo }) {
  */
 async function countLow(storeId) {
   if (!storeId) return 0;
-  const { data, error } = await supabase
+  const rows = await fetchAll(() => supabase
     .from('estoque')
     .select('quantidade, minimo')
-    .eq('store_id', storeId);
-  if (error) throw error;
-  return (data || []).filter((r) => r.quantidade <= r.minimo).length;
+    .eq('store_id', storeId)
+    .order('product_id'));
+  return rows.filter((r) => r.quantidade <= r.minimo).length;
 }
 
 module.exports = { list, listLow, upsert, countLow };

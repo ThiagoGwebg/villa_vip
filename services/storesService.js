@@ -27,19 +27,25 @@ const DB_TO_API = (row) => ({
   updatedAt: row.updated_at,
 });
 
+// Campo opcional: null (campo esvaziado no painel) apaga o valor salvo;
+// undefined (campo não enviado) mantém.
+const opcional = (v, converter) =>
+  v === undefined ? undefined : v === null ? null : converter(v);
+const texto = (v) => String(v).trim();
+
 const API_TO_DB = (p) => ({
   slug: p.slug != null ? String(p.slug).trim() : undefined,
   nome: p.nome != null ? String(p.nome).trim() : undefined,
   endereco_linha1: p.enderecoLinha1 != null ? String(p.enderecoLinha1).trim() : undefined,
   cidade: p.cidade != null ? String(p.cidade).trim() : undefined,
   uf: p.uf != null ? String(p.uf).toUpperCase().slice(0, 2) : undefined,
-  cep: p.cep != null ? String(p.cep).trim() : undefined,
-  telefone: p.telefone != null ? String(p.telefone).trim() : undefined,
-  whatsapp: p.whatsapp != null ? String(p.whatsapp).replace(/\D/g, '') : undefined,
-  email: p.email != null ? String(p.email).trim() : undefined,
-  lat: p.lat != null ? Number(p.lat) : undefined,
-  lng: p.lng != null ? Number(p.lng) : undefined,
-  maps_url: p.mapsUrl != null ? String(p.mapsUrl).trim() : undefined,
+  cep: opcional(p.cep, texto),
+  telefone: opcional(p.telefone, texto),
+  whatsapp: opcional(p.whatsapp, (v) => String(v).replace(/\D/g, '')),
+  email: opcional(p.email, texto),
+  lat: opcional(p.lat, Number),
+  lng: opcional(p.lng, Number),
+  maps_url: opcional(p.mapsUrl, texto),
   horario: p.horario != null ? p.horario : undefined,
   foto_fachada: p.fotoFachada !== undefined ? p.fotoFachada : undefined,
   ativo: p.ativo != null ? Boolean(p.ativo) : undefined,
@@ -93,7 +99,7 @@ function isOpenNow(store, now = new Date()) {
     weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    hourCycle: 'h23',
   }).formatToParts(now);
 
   const wd = (parts.find((p) => p.type === 'weekday')?.value || '').toLowerCase();
@@ -102,7 +108,8 @@ function isOpenNow(store, now = new Date()) {
   const hhmm = `${hh}:${mm}`;
 
   // pt-BR weekday short vem com "dom.", "seg.", "ter." — normaliza pros 3 chars que usamos no jsonb.
-  const dayKey = wd.replace('.', '').slice(0, 3);
+  // "sáb." vem com acento: sem removê-lo, a loja aparecia fechada todo sábado.
+  const dayKey = wd.normalize('NFD').replace(/[^a-z]/g, '').slice(0, 3);
 
   const today = (store?.horario || {})[dayKey] || [];
   for (const [from, to] of today) {
